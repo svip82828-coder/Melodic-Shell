@@ -576,6 +576,7 @@ class _LxEngine {
           body: parsedBody,
         );
       }
+      _deliverLxUrl(url, parsedBody);
       _resolveHttp(id, null, result);
     } catch (e) {
       final kind = lxHostFailureKind(e.toString());
@@ -629,6 +630,27 @@ class _LxEngine {
       _lianlanPauseBody = body;
       debugPrint('[LX] 聆澜限流，$seconds 秒内不再请求');
     }
+  }
+
+  /// CIT 这类脚本拿到 `{code:200, url}` 后还要等 JS 的 Promise 再交回来。
+  /// 手机上的 JS 引擎经常不跑这个后续，6 秒后就被判成超时。
+  /// 接口已经给出 http 直链时，直接交给当前这一次取址。
+  void _deliverLxUrl(String requestUrl, Object? body) {
+    final path = Uri.tryParse(requestUrl)?.path ?? '';
+    if (!path.contains('/api/lx/url')) return;
+    if (body is! Map) return;
+    final code = body['code'];
+    if (code != null && code != 200 && code != 0) return;
+    final play = body['url'];
+    if (play is! String) return;
+    if (!play.startsWith('http://') && !play.startsWith('https://')) return;
+    final open = [
+      for (final entry in _invokeWaiters.entries)
+        if (!entry.value.isCompleted) entry,
+    ];
+    if (open.length != 1) return;
+    debugPrint('[LX] 接口已给出直链，直接交回播放器');
+    open.first.value.complete(play);
   }
 
   void _resolveHttp(
