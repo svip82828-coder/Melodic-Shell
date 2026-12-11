@@ -27,7 +27,7 @@ class _VersionInfoPageState extends State<VersionInfoPage> {
 
   static const String _appName = 'Melodic';
   static const String _iconAsset = 'assets/icon/app_icon.png';
-  static const String _projectUrl = 'https://github.com/kuilei0926/FeiNiuMusic';
+  static const String _projectUrl = 'https://github.com/154328106/Melodic-Shell';
 
   final DebugLogService _debugLogs = DebugLogService.instance;
   final PlaybackLogService _playbackLogs = PlaybackLogService.instance;

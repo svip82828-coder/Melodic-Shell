@@ -1,4 +1,4 @@
-﻿# 飞牛音乐 Windows 打包脚本（绿色版 zip）
+﻿# Melodic Windows 打包脚本（绿色版 zip）
 #
 # 用法：
 #   .\scripts\package_windows.ps1            # 打包当前版本（自动读 pubspec 版本号）
@@ -6,7 +6,7 @@
 #   .\scripts\package_windows.ps1 -Build     # 先 flutter build windows --release 再打包
 #
 # 前置：默认要求已执行 flutter build windows --release（-Build 会自动构建）
-# 产物：build\installer\FeiNiuMusic-v<版本>-Windows.zip
+# 产物：build\installer\Melodic-v<版本>-Windows.zip
 #
 # 数据持久化说明：App 数据（账号、收藏、听歌统计、缓存）存放在
 # %LOCALAPPDATA% 下，卸载/删除绿色版不会清掉，重装后数据仍在。
@@ -62,7 +62,7 @@ if (-not (Test-Path (Join-Path $ReleaseDir "feiniumusic.exe"))) {
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
 # 组装临时发布目录（Release 内容 + 使用说明 + 应用图标）
-$BundleName = "FeiNiuMusic-v$Version-Windows"
+$BundleName = "Melodic-v$Version-Windows"
 $Stage = Join-Path $OutDir "_stage_$BundleName"
 if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
 New-Item -ItemType Directory -Force $Stage | Out-Null
@@ -72,10 +72,10 @@ Copy-Item -Path (Join-Path $ReleaseDir "*") -Destination $Stage -Recurse -Force
 
 # 2. 使用说明
 $Readme = @"
-飞牛音乐 Windows 版 v$Version（免安装绿色版）
+Melodic Windows 版 v$Version（免安装绿色版）
 
 使用方法：
-  1. 把整个文件夹解压到任意位置（如 D:\FeiNiuMusic）。
+  1. 把整个文件夹解压到任意位置（如 D:\Melodic）。
   2. 双击 feiniumusic.exe 即可运行。
   3. 可选：右键 feiniumusic.exe → 发送到 → 桌面快捷方式。
 

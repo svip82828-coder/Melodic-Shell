@@ -142,11 +142,11 @@ jobs:
       - name: 拷贝 zip 到工作区根目录（避免 upload-artifact 保留目录前缀）
         shell: powershell
         run: |
-          Copy-Item -Path build/installer/FeiNiuMusic-v*-Windows.zip -Destination . -Force
+          Copy-Item -Path build/installer/Melodic-v*-Windows.zip -Destination . -Force
 
       - name: 上传 Windows 产物
         uses: actions/upload-artifact@v4
         with:
           name: windows-build
-          path: FeiNiuMusic-v*-Windows.zip
+          path: Melodic-v*-Windows.zip
           if-no-files-found: error

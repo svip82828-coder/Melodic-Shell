@@ -40,13 +40,13 @@ jobs:
       - name: 拷贝 zip 到工作区根目录（避免 upload-artifact 保留目录前缀）
         shell: powershell
         run: |
-          Copy-Item -Path build/installer/FeiNiuMusic-v*-Windows.zip -Destination . -Force
+          Copy-Item -Path build/installer/Melodic-v*-Windows.zip -Destination . -Force
       - name: 上传 Windows 产物
         uses: actions/upload-artifact@v4
         with:
           name: windows-build
           path: |
-            FeiNiuMusic-v*-Windows.zip
+            Melodic-v*-Windows.zip
             pubspec.yaml
 
   build-android:
@@ -94,16 +94,16 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - run: |
           mv build/app/outputs/flutter-apk/app-release.apk \
-             FeiNiuMusic-v${VERSION}-arm64-v8a.apk
+             Melodic-v${VERSION}-arm64-v8a.apk
       - name: 上传 Android 产物
         uses: actions/upload-artifact@v4
         with:
           name: android-build
           path: |
-            FeiNiuMusic-v*.apk
+            Melodic-v*.apk
             pubspec.yaml
 
-  # macOS：随 release 发布（绿色版 zip，内含 飞牛音乐.app）。
+  # macOS：随 release 发布（绿色版 zip，内含 Melodic.app）。
   # 未做签名公证，用户首次打开需 右键 → 打开 绕过 Gatekeeper。
   build-macos:
     runs-on: macos-latest
@@ -130,22 +130,22 @@ jobs:
           cd build/macos/Build/Products/Release
           # 1) 绿色版 zip（便携，免安装；ditto 保留 .app 内符号链接）
           ditto -c -k --sequesterRsrc --keepParent "Melodic.app" \
-            "${GITHUB_WORKSPACE}/FeiNiuMusic-v${VERSION}-MacOS.zip"
+            "${GITHUB_WORKSPACE}/Melodic-v${VERSION}-MacOS.zip"
           # 2) 安装版 dmg（标准分发格式：挂载后拖入"应用程序"）
           STAGE="${GITHUB_WORKSPACE}/dmg-stage"
           rm -rf "$STAGE" && mkdir -p "$STAGE"
           cp -R "Melodic.app" "$STAGE/"
           ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "FeiNiuMusic" -srcfolder "$STAGE" \
+          hdiutil create -volname "Melodic" -srcfolder "$STAGE" \
             -ov -format UDZO \
-            "${GITHUB_WORKSPACE}/FeiNiuMusic-v${VERSION}-MacOS.dmg"
+            "${GITHUB_WORKSPACE}/Melodic-v${VERSION}-MacOS.dmg"
       - name: 上传 macOS 产物
         uses: actions/upload-artifact@v4
         with:
           name: macos-build
           path: |
-            FeiNiuMusic-v*-MacOS.zip
-            FeiNiuMusic-v*-MacOS.dmg
+            Melodic-v*-MacOS.zip
+            Melodic-v*-MacOS.dmg
             pubspec.yaml
 
   # iOS：未签名 .ipa，供用户下载后自行签名安装（Sideloadly / AltStore /
@@ -180,12 +180,12 @@ jobs:
           cp -R build/ios/iphoneos/Runner.app "$STAGE/Payload/"
           cd "$STAGE"
           ditto -c -k --sequesterRsrc --keepParent Payload \
-            "${GITHUB_WORKSPACE}/FeiNiuMusic-v${VERSION}-iOS-unsigned.ipa"
+            "${GITHUB_WORKSPACE}/Melodic-v${VERSION}-iOS-unsigned.ipa"
       - name: 上传 iOS 产物
         uses: actions/upload-artifact@v4
         with:
           name: ios-build
-          path: FeiNiuMusic-v*-iOS-unsigned.ipa
+          path: Melodic-v*-iOS-unsigned.ipa
 
   publish:
     runs-on: ubuntu-latest
@@ -242,8 +242,8 @@ jobs:
           name: v${{ env.VERSION }}
           body_path: release_notes.txt
           files: |
-            android-artifact/FeiNiuMusic-v*.apk
-            windows-artifact/FeiNiuMusic-v*-Windows.zip
-            macos-artifact/FeiNiuMusic-v*-MacOS.dmg
-            macos-artifact/FeiNiuMusic-v*-MacOS.zip
-            ios-artifact/FeiNiuMusic-v*-iOS-unsigned.ipa
+            android-artifact/Melodic-v*.apk
+            windows-artifact/Melodic-v*-Windows.zip
+            macos-artifact/Melodic-v*-MacOS.dmg
+            macos-artifact/Melodic-v*-MacOS.zip
+            ios-artifact/Melodic-v*-iOS-unsigned.ipa

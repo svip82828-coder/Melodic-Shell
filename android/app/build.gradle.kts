@@ -9,7 +9,7 @@ import java.io.FileInputStream
 import java.util.Properties
 
 // 默认包名（飞牛音乐正式包）。
-val DEFAULT_APP_ID = "com.feiniu.music"
+val DEFAULT_APP_ID = "com.melodic.shell"
 // CI 汽水音乐兼容包包名：仅用于 GitHub Actions 自动打包（--android-project-arg
 // applicationIdOverride=com.luna.music），本地构建不传入该属性，恒为正式包名。
 val appIdOverride: String? = project.findProperty("applicationIdOverride") as String?

@@ -22,7 +22,7 @@ class FeiniuSource implements MusicSource {
   String get id => 'feiniu';
 
   @override
-  String get label => '飞牛音乐';
+  String get label => 'Melodic';
 
   @override
   IconData get icon => Icons.dns_rounded;
