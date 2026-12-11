@@ -728,6 +728,18 @@ class LxSourceManager {
 
   void _bump() => revision.value = revision.value + 1;
 
+  /// 已导入脚本的原文。链接导入和文件导入存的是同一份文本。
+  Future<String?> scriptText(String id) async {
+    await ensureLoaded();
+    try {
+      final file = await _fileFor(id);
+      if (!await file.exists()) return null;
+      return await file.readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 备份：导出所有已导入脚本的文本（id → 脚本），文件丢了的跳过。
   Future<Map<String, String>> exportScripts() async {
     await ensureLoaded();

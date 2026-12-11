@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -333,6 +335,27 @@ class _LxSourcePageState extends State<LxSourcePage> {
     if (ok == true) await _mgr.remove(s.id);
   }
 
+  Future<void> _exportSource(LxSource s) async {
+    final text = await _mgr.scriptText(s.id);
+    if (!mounted) return;
+    if (text == null || text.trim().isEmpty) {
+      AppToast.show(context, '这个脚本的原文找不到了', type: ToastType.error);
+      return;
+    }
+    final safe = s.name
+        .replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final saved = await FilePicker.platform.saveFile(
+      dialogTitle: '导出脚本',
+      fileName: '${safe.isEmpty ? '音源脚本' : safe}.js',
+      type: FileType.custom,
+      allowedExtensions: const ['js'],
+      bytes: Uint8List.fromList(utf8.encode(text)),
+    );
+    if (!mounted || saved == null) return;
+    AppToast.show(context, '已导出 ${safe.isEmpty ? '音源脚本' : safe}.js');
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -476,6 +499,7 @@ class _LxSourcePageState extends State<LxSourcePage> {
                               if (v == 'up') _mgr.move(s.id, index - 1);
                               if (v == 'down') _mgr.move(s.id, index + 1);
                               if (v == 'rename') _renameSource(s);
+                              if (v == 'export') _exportSource(s);
                               if (v == 'delete') _confirmRemove(s);
                             },
                             itemBuilder: (_) => [
@@ -497,6 +521,10 @@ class _LxSourcePageState extends State<LxSourcePage> {
                               const PopupMenuItem(
                                 value: 'rename',
                                 child: Text('重命名'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'export',
+                                child: Text('导出 .js'),
                               ),
                               const PopupMenuItem(
                                 value: 'delete',
