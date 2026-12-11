@@ -1,0 +1,60 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../../components/layout/modern_navigation_bar.dart';
+
+/// 底栏模式下点击 tab 切换到本页时刷新数据。
+///
+/// 外壳用 [IndexedStack] 缓存各 tab 的 State，切换 tab 只是翻转 index，页面
+/// 不会重建、initState 不再执行。本 mixin 借助外壳包好的 [PrimaryNavigationScope]
+/// （InheritedWidget）：切换 tab 时 currentIndex 变化触发依赖更新，被激活的 tab
+/// State 会收到 [didChangeDependencies] 回调，据此判断「现在轮到我」并刷新数据。
+///
+/// 用法：数据型 tab 页 State `with ... , PrimaryTabRefreshMixin`，并实现
+/// [primaryTabIndex] 与 [onPrimaryTabActivated]。
+mixin PrimaryTabRefreshMixin<T extends StatefulWidget> on State<T> {
+  int? _lastSeenIndex;
+  bool _skipFirstActivation = false;
+
+  /// 本页在底栏中的序号（0~4）。
+  int get primaryTabIndex;
+
+  /// 页面被切到前台时执行的刷新。
+  Future<void> onPrimaryTabActivated();
+
+  @override
+  void initState() {
+    super.initState();
+    // 记录当前所处的 tab：首页启动时以激活态构建（initState 已加载），
+    // 预热构建的非激活页也以此为基准，避免首帧 didChangeDependencies 误触发。
+    // getInheritedWidgetOfExactType 不注册依赖，initState 阶段可安全调用。
+    _lastSeenIndex = context
+        .getInheritedWidgetOfExactType<PrimaryNavigationScope>()
+        ?.currentIndex;
+    // 建出来时前台是别的 tab —— 说明这页是导航壳后台预热建的（见
+    // _scheduleWarmup）。initState 里已经拉过一次数据，用户第一次切过来时
+    // 不该再拉一遍：那正是「歌曲页的加载行成对出现、请求量翻倍」的来源。
+    _skipFirstActivation =
+        _lastSeenIndex != null && _lastSeenIndex != primaryTabIndex;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = PrimaryNavigationScope.maybeOf(context);
+    if (scope == null) return; // 非底栏模式
+    final current = scope.currentIndex;
+    if (current != primaryTabIndex) {
+      _lastSeenIndex = current; // 切到别的 tab，记住位置
+      return;
+    }
+    if (_lastSeenIndex == primaryTabIndex) return; // 本来就在当前 tab
+    _lastSeenIndex = primaryTabIndex;
+    if (_skipFirstActivation) {
+      _skipFirstActivation = false;
+      return;
+    }
+    if (mounted) unawaited(onPrimaryTabActivated());
+  }
+}

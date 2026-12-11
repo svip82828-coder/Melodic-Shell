@@ -1,0 +1,603 @@
+import 'dart:io' show Platform;
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:signals_flutter/signals_flutter.dart' hide computed;
+
+import '../../../app/state/song_state.dart';
+import '../../../app/utils/cover_dominant_color.dart';
+import '../../../app/utils/route_visibility.dart';
+
+// averageImageColor 已搬去 app/utils/cover_dominant_color.dart（那边还带按
+// 来源分流的取色缓存）。这里 re-export，老的引用方不用改。
+export '../../../app/utils/cover_dominant_color.dart' show averageImageColor;
+
+/// 播放页封面样式。
+///
+/// 早期只有一个「圆形封面」布尔开关，加到三种以上样式后不够用了，
+/// 升级成枚举。旧的布尔键仍会被写入并作为降级来源，见
+/// [PlayerBackgroundSettings.load]。
+enum PlayerCoverStyle {
+  /// 圆角方形封面。
+  square,
+
+  /// 纯圆形封面。
+  circle,
+
+  /// CD / VCD 碟片：封面铺满盘面，中心真镂空 + 轮毂环。
+  cd,
+
+  /// 黑胶唱片：黑色盘面 + 纹路 + 金环，封面缩到中心标签区。
+  vinyl,
+
+  /// 频谱圆盘：圆形封面 + 外圈跟着播放起伏的频谱条。
+  spectrum;
+
+  String get label => switch (this) {
+    PlayerCoverStyle.square => '方形封面',
+    PlayerCoverStyle.circle => '圆形封面',
+    PlayerCoverStyle.cd => 'CD 碟片',
+    PlayerCoverStyle.vinyl => '黑胶唱片',
+    PlayerCoverStyle.spectrum => '频谱圆盘',
+  };
+
+  String get description => switch (this) {
+    PlayerCoverStyle.square => '圆角矩形，封面完整显示',
+    PlayerCoverStyle.circle => '裁成正圆，无中心孔',
+    PlayerCoverStyle.cd => '封面印在盘面上，中间挖孔',
+    PlayerCoverStyle.vinyl => '黑胶盘面，封面作为中心贴标',
+    PlayerCoverStyle.spectrum => '圆形封面，外圈频谱跟着播放起伏',
+  };
+
+  /// 非方形样式才谈得上「旋转」。
+  ///
+  /// 频谱盘也不转：外圈那一环条带跟着转就看不出是在跟音乐跳了。
+  bool get spinnable =>
+      this != PlayerCoverStyle.square && this != PlayerCoverStyle.spectrum;
+
+  static PlayerCoverStyle fromName(String? raw) => PlayerCoverStyle.values
+      .firstWhere((e) => e.name == raw, orElse: () => PlayerCoverStyle.circle);
+}
+
+class PlayerBackgroundSettings {
+  static const String _prefsPlaybackThemeMode = 'setting_playback_theme_mode';
+  static const String _prefsDynamicGradientEnabled = 'dynamic_gradient_enabled';
+  static const String _prefsSaturation = 'gradient_saturation';
+  static const String _prefsHueShift = 'gradient_hue_shift';
+  static const String _prefsRoundCover = 'player_round_cover';
+  static const String _prefsCoverStyle = 'player_cover_style';
+  static const String _prefsRotateCover = 'player_rotate_cover';
+
+  static final ValueNotifier<ThemeMode> playbackThemeMode = ValueNotifier(
+    ThemeMode.system,
+  );
+  static final ValueNotifier<bool> dynamicGradientEnabled = ValueNotifier(true);
+  static final ValueNotifier<double> saturation = ValueNotifier(1.2);
+  static final ValueNotifier<double> hueShift = ValueNotifier(120.0);
+  static final ValueNotifier<PlayerCoverStyle> coverStyle = ValueNotifier(
+    PlayerCoverStyle.cd,
+  );
+
+  /// 「非方形」的派生值。保留它是为了让预览组件、引导页等既有消费方
+  /// 不必跟着改；真正的样式来源是 [coverStyle]。
+  static final ValueNotifier<bool> roundCover = ValueNotifier(true);
+  static final ValueNotifier<bool> rotateCover = ValueNotifier(true);
+
+  static Future<void>? _loading;
+
+  static ThemeMode _modeFromString(String? raw) {
+    switch (raw) {
+      case 'light':
+        return ThemeMode.light;
+      case 'dark':
+        return ThemeMode.dark;
+      default:
+        return ThemeMode.system;
+    }
+  }
+
+  static String _modeToString(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.light:
+        return 'light';
+      case ThemeMode.dark:
+        return 'dark';
+      case ThemeMode.system:
+        return 'system';
+    }
+  }
+
+  static Future<void> ensureLoaded() => _loading ??= _doLoad();
+
+  static Future<void> _doLoad() async {
+    final prefs = await SharedPreferences.getInstance();
+    playbackThemeMode.value = _modeFromString(
+      prefs.getString(_prefsPlaybackThemeMode),
+    );
+    dynamicGradientEnabled.value =
+        prefs.getBool(_prefsDynamicGradientEnabled) ?? true;
+    saturation.value = prefs.getDouble(_prefsSaturation) ?? 1.2;
+    hueShift.value = prefs.getDouble(_prefsHueShift) ?? 120.0;
+    final rawStyle = prefs.getString(_prefsCoverStyle);
+    coverStyle.value = rawStyle != null
+        ? PlayerCoverStyle.fromName(rawStyle)
+        // 老版本没有样式键，按旧的「圆形封面」开关迁移一次。圆形那一档
+        // 现在落到 CD 碟片 —— 它是新的默认样式。
+        : ((prefs.getBool(_prefsRoundCover) ?? true)
+              ? PlayerCoverStyle.cd
+              : PlayerCoverStyle.square);
+    roundCover.value = coverStyle.value.spinnable;
+    rotateCover.value =
+        (prefs.getBool(_prefsRotateCover) ?? true) && roundCover.value;
+  }
+
+  static Future<void> setPlaybackThemeMode(ThemeMode mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsPlaybackThemeMode, _modeToString(mode));
+    playbackThemeMode.value = mode;
+  }
+
+  static Future<void> setDynamicGradientEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefsDynamicGradientEnabled, enabled);
+    dynamicGradientEnabled.value = enabled;
+  }
+
+  static Future<void> setSaturation(double value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_prefsSaturation, value);
+    saturation.value = value;
+  }
+
+  static Future<void> setHueShift(double value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_prefsHueShift, value);
+    hueShift.value = value;
+  }
+
+  static Future<void> setCoverStyle(PlayerCoverStyle style) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsCoverStyle, style.name);
+    coverStyle.value = style;
+
+    // 旧布尔键继续同步写入：降级安装回老版本时封面样式不至于错乱。
+    final round = style.spinnable;
+    await prefs.setBool(_prefsRoundCover, round);
+    roundCover.value = round;
+
+    // 旋转只对非方形样式有意义，跟着联动开关。
+    if (round && !rotateCover.value) {
+      await prefs.setBool(_prefsRotateCover, true);
+      rotateCover.value = true;
+    } else if (!round && rotateCover.value) {
+      await prefs.setBool(_prefsRotateCover, false);
+      rotateCover.value = false;
+    }
+  }
+
+  /// 兼容旧调用方（引导页）：true 映射到圆形、false 映射到方形。
+  static Future<void> setRoundCover(bool value) => setCoverStyle(
+    value ? PlayerCoverStyle.circle : PlayerCoverStyle.square,
+  );
+
+  static Future<void> setRotateCover(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefsRotateCover, value);
+    rotateCover.value = value;
+  }
+}
+
+class PlayerBackground extends StatefulWidget {
+  final Signal<SongEntity?> songSignal;
+
+  /// When set, the aurora/fallback base color is derived from this color instead
+  /// of the current song's cover. Used by the 流光 settings preview so it follows
+  /// the sample cover shown there rather than whatever song is playing.
+  final Color? dominantColor;
+
+  const PlayerBackground({
+    super.key,
+    required this.songSignal,
+    this.dominantColor,
+  });
+
+  @override
+  State<PlayerBackground> createState() => _PlayerBackgroundState();
+}
+
+class PlayerTheme extends StatelessWidget {
+  final Widget child;
+
+  const PlayerTheme({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: PlayerBackgroundSettings.playbackThemeMode,
+      builder: (context, _) {
+        final mode = PlayerBackgroundSettings.playbackThemeMode.value;
+        final brightness = playerBrightnessForMode(context, mode);
+        final base = Theme.of(context);
+        if (base.brightness == brightness) {
+          return child;
+        }
+        final scheme = ColorScheme.fromSeed(
+          seedColor: base.colorScheme.primary,
+          brightness: brightness,
+        );
+        return Theme(
+          data: base.copyWith(
+            brightness: brightness,
+            colorScheme: scheme,
+            iconTheme: base.iconTheme.copyWith(color: scheme.onSurface),
+            textTheme: base.textTheme.apply(
+              bodyColor: scheme.onSurface,
+              displayColor: scheme.onSurface,
+            ),
+            // 表面色必须一起翻。只翻 brightness/colorScheme/textTheme 的话，
+            // 这些底色仍留在 App 主题那一侧：播放页调深色后，从这里弹出的
+            // 底部弹窗（歌曲详情/播放列表）会拿到「浅色背景 + 浅色文字」——
+            // 白底白字，整页字都看不见。弹窗走 InheritedTheme.capture 继承
+            // 本主题，所以在这里补齐就够了。
+            scaffoldBackgroundColor: scheme.surface,
+            canvasColor: scheme.surface,
+            cardColor: scheme.surfaceContainerHighest,
+            dividerColor: scheme.outlineVariant,
+            bottomSheetTheme: base.bottomSheetTheme.copyWith(
+              backgroundColor: scheme.surface,
+              modalBackgroundColor: scheme.surface,
+            ),
+            dialogTheme: base.dialogTheme.copyWith(
+              backgroundColor: scheme.surface,
+            ),
+          ),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+class _PlayerBackgroundState extends State<PlayerBackground> {
+  String? _lastCoverPath;
+  Color? _dominantColor;
+
+  @override
+  void initState() {
+    super.initState();
+    PlayerBackgroundSettings.ensureLoaded();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Watch.builder(
+      builder: (context) {
+        final song = widget.songSignal.value;
+        _handleCoverChange(song?.coverId);
+        return AnimatedBuilder(
+          animation: Listenable.merge([
+            PlayerBackgroundSettings.playbackThemeMode,
+            PlayerBackgroundSettings.dynamicGradientEnabled,
+            PlayerBackgroundSettings.saturation,
+            PlayerBackgroundSettings.hueShift,
+          ]),
+          builder: (context, _) {
+            final playbackMode =
+                PlayerBackgroundSettings.playbackThemeMode.value;
+            final dynamicEnabled =
+                PlayerBackgroundSettings.dynamicGradientEnabled.value;
+            final saturation = PlayerBackgroundSettings.saturation.value;
+            final hueShift = PlayerBackgroundSettings.hueShift.value;
+            final preferLight = _preferLightBackground(context, playbackMode);
+            final surface = _tintSurface(scheme.surface, preferLight);
+            final dominant =
+                widget.dominantColor ?? _dominantColor ?? scheme.primary;
+            final baseColor = _adjustBackground(dominant, preferLight);
+            if (dynamicEnabled) {
+              return _DynamicGradientBackground(
+                baseColor: baseColor,
+                saturation: saturation,
+                hueShift: hueShift,
+              );
+            }
+            return _FallbackBackground(
+              color: Color.lerp(surface, baseColor, 0.58) ?? surface,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _handleCoverChange(String? coverPath) {
+    // When a fixed dominant color is supplied (e.g. the 流光 preview), the song
+    // cover never drives the background, so skip the file probe entirely.
+    if (widget.dominantColor != null) return;
+    if (_lastCoverPath == coverPath) return;
+    _lastCoverPath = coverPath;
+    _dominantColor = null;
+    if (coverPath == null || coverPath.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadDominantColor(coverPath);
+    });
+  }
+
+  Future<void> _loadDominantColor(String coverPath) async {
+    final cached = CoverDominantColor.cached(coverPath);
+    if (cached != null) {
+      if (!mounted) return;
+      setState(() => _dominantColor = cached);
+      return;
+    }
+    final color = await CoverDominantColor.resolve(coverPath);
+    if (!mounted) return;
+    if (_lastCoverPath != coverPath) return;
+    setState(() => _dominantColor = color);
+  }
+}
+
+/// Dominant color of a bundled asset image, for previews that want the aurora to
+/// follow a sample cover instead of the currently playing song.
+Future<Color?> dominantColorFromAsset(String assetPath) async {
+  try {
+    final data = await rootBundle.load(assetPath);
+    return averageImageColor(data.buffer.asUint8List());
+  } catch (_) {
+    return null;
+  }
+}
+
+bool _preferLightBackground(BuildContext context, ThemeMode mode) {
+  return playerBrightnessForMode(context, mode) == Brightness.light;
+}
+
+Brightness playerBrightnessForMode(BuildContext context, ThemeMode mode) {
+  if (mode == ThemeMode.system) {
+    return Theme.of(context).brightness;
+  }
+  return mode == ThemeMode.light ? Brightness.light : Brightness.dark;
+}
+
+Color _adjustBackground(Color color, bool preferLightBackground) {
+  final hsl = HSLColor.fromColor(color);
+  var lightness = hsl.lightness;
+  if (preferLightBackground) {
+    if (lightness < 0.78) {
+      lightness = 0.78;
+    }
+    if (lightness > 0.92) {
+      lightness = 0.92;
+    }
+  } else {
+    if (lightness > 0.32) {
+      lightness = 0.32;
+    }
+    if (lightness < 0.18) {
+      lightness = 0.18;
+    }
+  }
+  return hsl.withLightness(lightness).toColor();
+}
+
+Color _tintSurface(Color surface, bool preferLight) {
+  return Color.lerp(surface, preferLight ? Colors.white : Colors.black, 0.18)!;
+}
+
+class _FallbackBackground extends StatelessWidget {
+  final Color color;
+
+  const _FallbackBackground({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color,
+            Color.lerp(color, scheme.surfaceContainer, 0.22) ?? color,
+            Color.lerp(color, scheme.surface, 0.12) ?? color,
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ),
+      ),
+    );
+  }
+}
+
+class _DynamicGradientBackground extends StatefulWidget {
+  final Color baseColor;
+  final double saturation;
+  final double hueShift;
+
+  const _DynamicGradientBackground({
+    required this.baseColor,
+    required this.saturation,
+    required this.hueShift,
+  });
+
+  @override
+  State<_DynamicGradientBackground> createState() =>
+      _DynamicGradientBackgroundState();
+}
+
+class _DynamicGradientBackgroundState extends State<_DynamicGradientBackground>
+    with SingleTickerProviderStateMixin, AppRouteVisibilityMixin {
+  // ~30fps over the 22s loop. Quantizing the animation phase lets the painter's
+  // shouldRepaint skip the full-screen multi-shader repaint between steps, while
+  // the very slow drift stays visually smooth.
+  static const int _phaseSteps = 22 * 30;
+
+  late AnimationController _controller;
+
+  /// 桌面端（Windows/Linux/macOS）不跑逐帧动画，静态渲染一帧。
+  ///
+  /// 动态流光每帧都在 [_AuroraPainter] 里新建 5 个原生渐变着色器
+  /// （`ui.Gradient.linear/radial`）。移动端窗口小、量可控；桌面大窗口下这种
+  /// 30fps 的原生对象 churn 会把原生内存顶爆，直到整机卡死（实测：关掉流光即恢复）。
+  /// 静态一帧观感几乎一致，但彻底去掉逐帧着色器开销。
+  static final bool _animate =
+      !(Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+  @override
+  AnimationController get visibilityController => _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    // One slow loop drives all blob drift; long period keeps it calm/premium.
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 22),
+    );
+    // 桌面静态：不 repeat，停在固定一帧。
+    if (_animate) _controller.repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    CustomPaint paintAt(double t) => CustomPaint(
+      size: Size.infinite,
+      painter: _AuroraPainter(
+        t: t,
+        base: widget.baseColor,
+        saturation: widget.saturation,
+        hueShift: widget.hueShift,
+        isDark: isDark,
+      ),
+    );
+    if (!_animate) {
+      // 桌面：静态一帧，不挂 AnimationController，无逐帧重绘。
+      return RepaintBoundary(child: paintAt(0.0));
+    }
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t =
+              (_controller.value * _phaseSteps).floorToDouble() / _phaseSteps;
+          return paintAt(t);
+        },
+      ),
+    );
+  }
+}
+
+/// Soft flowing "aurora" of drifting radial color blobs over a base gradient.
+/// Replaces the old flat sliding linear gradient.
+class _AuroraPainter extends CustomPainter {
+  final double t;
+  final Color base;
+  final double saturation;
+  final double hueShift;
+  final bool isDark;
+
+  _AuroraPainter({
+    required this.t,
+    required this.base,
+    required this.saturation,
+    required this.hueShift,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final hsl = HSLColor.fromColor(base);
+    final s = (hsl.saturation * saturation).clamp(0.18, 1.0);
+
+    // Base gradient fill.
+    final bgTop = hsl.withSaturation(s).toColor();
+    final bgBottom = hsl
+        .withSaturation((s * 0.85).clamp(0.0, 1.0))
+        .withLightness(
+          (hsl.lightness + (isDark ? -0.04 : 0.03)).clamp(0.0, 1.0),
+        )
+        .toColor();
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.linear(rect.topCenter, rect.bottomCenter, [
+          bgTop,
+          bgBottom,
+        ]),
+    );
+
+    final colors = _palette(hsl, s);
+    final blobAlpha = isDark ? 0.50 : 0.34;
+    for (var i = 0; i < colors.length; i++) {
+      final center = _blobCenter(i, size);
+      final radius =
+          size.shortestSide *
+          (0.62 + 0.10 * math.sin(2 * math.pi * t + i * 1.3));
+      final c = colors[i];
+      final paint = Paint()
+        ..shader = ui.Gradient.radial(
+          center,
+          radius,
+          [
+            c.withValues(alpha: blobAlpha),
+            c.withValues(alpha: blobAlpha * 0.45),
+            c.withValues(alpha: 0.0),
+          ],
+          const [0.0, 0.5, 1.0],
+        );
+      canvas.drawCircle(center, radius, paint);
+    }
+  }
+
+  Offset _blobCenter(int i, Size size) {
+    final phase = i * 1.7;
+    final fx = 0.55 + i * 0.13;
+    final fy = 0.70 + i * 0.11;
+    final cx =
+        size.width * (0.5 + 0.40 * math.sin(2 * math.pi * t * fx + phase));
+    final cy =
+        size.height *
+        (0.45 + 0.38 * math.cos(2 * math.pi * t * fy + phase * 1.3));
+    return Offset(cx, cy);
+  }
+
+  List<Color> _palette(HSLColor hsl, double s) {
+    final sat = s.clamp(0.28, 1.0);
+    Color mk(double deltaHue, double deltaLight) {
+      return HSLColor.fromAHSL(
+        1.0,
+        (hsl.hue + deltaHue) % 360,
+        sat,
+        (hsl.lightness + deltaLight).clamp(isDark ? 0.18 : 0.62, 0.96),
+      ).toColor();
+    }
+
+    final shift = hueShift.clamp(0.0, 180.0);
+    return [
+      mk(0, isDark ? 0.06 : 0.0),
+      mk(shift, isDark ? 0.0 : 0.04),
+      mk(-shift, isDark ? 0.10 : -0.02),
+      mk(shift * 1.7, isDark ? 0.03 : 0.02),
+    ];
+  }
+
+  @override
+  bool shouldRepaint(_AuroraPainter old) {
+    return old.t != t ||
+        old.base != base ||
+        old.saturation != saturation ||
+        old.hueShift != hueShift ||
+        old.isDark != isDark;
+  }
+}
