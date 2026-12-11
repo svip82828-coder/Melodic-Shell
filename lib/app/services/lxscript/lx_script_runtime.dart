@@ -421,7 +421,6 @@ class _LxEngine {
         }
         final url = item['url'];
         final got = url is String && url.isNotEmpty;
-        debugPrint('[LX] lx_result reqId=$id url?=$got err=${err ?? ''}');
         waiter.complete(got ? url : null);
       }
     } finally {
@@ -436,17 +435,17 @@ class _LxEngine {
       final id = map['id'];
       final url = (map['url'] ?? '').toString();
       final options = _asMap(map['options']);
-      debugPrint('[LX] lx_http id=$id url=$url');
-      _doHttp(id, url, options);
+      final rawReq = map['reqId'];
+      final reqId = rawReq is int
+          ? rawReq
+          : (rawReq is num ? rawReq.toInt() : null);
+      _doHttp(id, url, options, reqId);
       return null;
     });
     // 取址处理器的结果（Promise resolve/reject 后脚本发回来）。全局 reqId 配对。
     _rt.onMessage('lx_result', (dynamic args) {
       final map = _asMap(args);
       final id = map['reqId'];
-      debugPrint(
-        '[LX] lx_result reqId=$id url?=${(map['url'] ?? '').toString().isNotEmpty} err=${map['err']}',
-      );
       final waiter = id is int ? _invokeWaiters[id] : null;
       if (waiter != null && !waiter.isCompleted) {
         final err = map['err'];
@@ -484,13 +483,14 @@ class _LxEngine {
     dynamic id,
     String url,
     Map<String, dynamic> options,
+    int? reqId,
   ) async {
     url = lxRewriteXinghaiHost(url);
     final uri = Uri.tryParse(url);
     final source = uri == null ? null : lianlanMusicSource(uri);
     final host = uri?.host ?? '';
     if (host.isNotEmpty && _hostIsDown(host)) {
-      _resolveHttp(id, 'skip $host', null, quiet: true);
+      _resolveHttp(id, 'skip $host', null);
       return;
     }
     if (source != null) {
@@ -522,7 +522,7 @@ class _LxEngine {
       }
       final form = options['form'];
       dynamic body = options['body'] ?? form ?? options['data'];
-      debugPrint('[LX] http $method $url');
+      final started = DateTime.now();
       // 洛雪的 `form` 是表单（x-www-form-urlencoded）。以前原样交给 dio，dio 拿到
       // Map 默认按 JSON 发，服务端读不到参数。其余按原样（字符串 / JSON）交给 dio。
       final isForm = form is Map && options['body'] == null;
@@ -559,7 +559,12 @@ class _LxEngine {
         ),
         'body': parsedBody,
       };
-      debugPrint('[LX] http ok ${resp.statusCode} $url');
+      final ms = DateTime.now().difference(started).inMilliseconds;
+      final status = resp.statusCode ?? 0;
+      final handed = _deliverLxUrl(url, parsedBody, reqId);
+      if (!handed) {
+        debugPrint('[LX] ${_lxBrief(url)} HTTP $status ${ms}ms');
+      }
       if (host.isNotEmpty && (resp.statusCode ?? 0) == 429) {
         final raw = resp.data is String ? resp.data as String : '';
         _markHostDown(
@@ -576,7 +581,6 @@ class _LxEngine {
           body: parsedBody,
         );
       }
-      _deliverLxUrl(url, parsedBody);
       _resolveHttp(id, null, result);
     } catch (e) {
       final kind = lxHostFailureKind(e.toString());
@@ -585,7 +589,7 @@ class _LxEngine {
       } else if (host.isNotEmpty && kind == 'timeout') {
         _markHostDown(host, const Duration(minutes: 2), '超时');
       } else {
-        debugPrint('[LX] http err $url -> $e');
+        debugPrint('[LX] ${_lxBrief(url)} 请求失败');
       }
       _resolveHttp(id, e.toString(), null);
     }
@@ -632,41 +636,47 @@ class _LxEngine {
     }
   }
 
+  /// 日志里不带密钥和完整地址，只留平台、歌曲 id、音质。
+  static String _lxBrief(String requestUrl) {
+    final uri = Uri.tryParse(requestUrl);
+    if (uri == null) return requestUrl;
+    final q = uri.queryParameters;
+    final plat = q['platform'] ?? q['plat'] ?? q['source'] ?? '';
+    final id = q['id'] ?? q['songId'] ?? '';
+    final quality = q['quality'] ?? '';
+    if (plat.isEmpty && id.isEmpty) return uri.host;
+    return '$plat/$id${quality.isEmpty ? '' : ' $quality'}';
+  }
+
   /// CIT 这类脚本拿到 `{code:200, url}` 后还要等 JS 的 Promise 再交回来。
   /// 手机上的 JS 引擎经常不跑这个后续，6 秒后就被判成超时。
-  /// 接口已经给出 http 直链时，直接交给当前这一次取址。
-  void _deliverLxUrl(String requestUrl, Object? body) {
+  /// 只交回**发起这次请求的那一首**，晚到的结果不能安到下一首上。
+  bool _deliverLxUrl(String requestUrl, Object? body, int? reqId) {
     final path = Uri.tryParse(requestUrl)?.path ?? '';
-    if (!path.contains('/api/lx/url')) return;
-    if (body is! Map) return;
+    if (!path.contains('/api/lx/url')) return false;
+    if (reqId == null) return false;
+    if (body is! Map) return false;
     final code = body['code'];
-    if (code != null && code != 200 && code != 0) return;
+    if (code != null && code != 200 && code != 0) return false;
     final play = body['url'];
-    if (play is! String) return;
-    if (!play.startsWith('http://') && !play.startsWith('https://')) return;
-    final open = [
-      for (final entry in _invokeWaiters.entries)
-        if (!entry.value.isCompleted) entry,
-    ];
-    if (open.length != 1) return;
-    debugPrint('[LX] 接口已给出直链，直接交回播放器');
-    open.first.value.complete(play);
+    if (play is! String) return false;
+    if (!play.startsWith('http://') && !play.startsWith('https://')) return false;
+    final waiter = _invokeWaiters[reqId];
+    if (waiter == null || waiter.isCompleted) return false;
+    waiter.complete(play);
+    return true;
   }
 
   void _resolveHttp(
     dynamic id,
     String? err,
-    Object? result, {
-    bool quiet = false,
+    Object? result,
   }) {
     final errJson = err == null ? 'null' : jsonEncode(err);
     final resJson = result == null ? 'null' : jsonEncode(result);
     try {
       _rt.evaluate('globalThis.__lxHttpResolve($id, $errJson, $resJson);');
       _drain();
-      if (!quiet) {
-        debugPrint('[LX] http resolve 回灌 id=$id err=${err != null}');
-      }
     } catch (e) {
       debugPrint('[LX] HTTP 回灌失败：$e');
     }
@@ -936,7 +946,7 @@ class _LxEngine {
       request: function(url, options, callback){
         var id = ++globalThis.__lxHttpSeq;
         globalThis.__lxHttpCbs[id] = callback || function(){};
-        try { sendMessage('lx_http', JSON.stringify({ id: id, url: url, options: options || {} })); }
+        try { sendMessage('lx_http', JSON.stringify({ id: id, url: url, options: options || {}, reqId: globalThis.__lxCurrentReqId || 0 })); }
         catch(e){ var cb = globalThis.__lxHttpCbs[id]; delete globalThis.__lxHttpCbs[id]; cb(e, null); }
       },
       utils: LX_UTILS
@@ -966,6 +976,7 @@ class _LxEngine {
     var s = globalThis.__lxScripts[scriptId];
     var h = (s && s.handlers) ? s.handlers[EVENT_NAMES.request] : null;
     if (!h) { sendMessage('lx_result', JSON.stringify({ reqId: reqId, err: 'no request handler' })); return; }
+    globalThis.__lxCurrentReqId = reqId;
     // 处理器可能惰性引用 globalThis.lx，取址串行，调用前把全局指回本脚本。
     if (s.lx) globalThis.lx = s.lx;
     try {

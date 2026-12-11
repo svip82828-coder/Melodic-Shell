@@ -303,7 +303,9 @@ class LxSourceManager {
           priority: !background,
         );
         if (r.timedOut) {
-          _noteTimeout(tripKey, meta.name, platform);
+          // 预取超时只跳过这一首。连续超时熔断只算正在点的歌，
+          // 免得后台 2 秒预算把正常的源停掉。
+          if (!background) _noteTimeout(tripKey, meta.name, platform);
           _forgetHit(platform, meta.id);
           continue;
         }
