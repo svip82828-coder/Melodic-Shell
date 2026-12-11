@@ -13,8 +13,6 @@ class HomeSourceSwitcher extends StatelessWidget {
   const HomeSourceSwitcher({super.key});
 
   static String shortName(String label) {
-    // 飞牛这一项两个入口都写全称，不把「音乐」裁掉。
-    if (label == '飞牛音乐') return label;
     const suffix = '音乐';
     if (label.endsWith(suffix) && label.length > suffix.length) {
       return label.substring(0, label.length - suffix.length);
