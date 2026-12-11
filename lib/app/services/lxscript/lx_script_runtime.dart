@@ -387,6 +387,46 @@ class _LxEngine {
       var n = 0;
       while (_rt.executePendingJob() > 0 && n++ < _drainBudget) {}
     } catch (_) {}
+    _collectScriptResults();
+  }
+
+  bool _collectingResults = false;
+
+  /// 脚本的 Promise 跑完后，结果有时只留在 JS 里，sendMessage 没送到。
+  /// 抽完微任务再把队列取回来。
+  void _collectScriptResults() {
+    if (_collectingResults) return;
+    _collectingResults = true;
+    try {
+      final dynamic raw;
+      try {
+        raw = _rt.evaluate(
+          'globalThis.__lxTakeResults ? globalThis.__lxTakeResults() : "[]"',
+        );
+      } catch (_) {
+        return;
+      }
+      final text = raw?.toString() ?? '';
+      if (text.isEmpty || text == '[]') return;
+      final decoded = jsonDecode(text);
+      if (decoded is! List) return;
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final id = item['reqId'];
+        final waiter = id is int ? _invokeWaiters[id] : null;
+        if (waiter == null || waiter.isCompleted) continue;
+        final err = item['err'];
+        if (err != null && err.toString().isNotEmpty) {
+          _lastError = err.toString();
+        }
+        final url = item['url'];
+        final got = url is String && url.isNotEmpty;
+        debugPrint('[LX] lx_result reqId=$id url?=$got err=${err ?? ''}');
+        waiter.complete(got ? url : null);
+      }
+    } finally {
+      _collectingResults = false;
+    }
   }
 
   void _registerChannels() {
@@ -654,6 +694,18 @@ class _LxEngine {
   globalThis.__lxScripts = {};
   globalThis.__lxHttpCbs = {};
   globalThis.__lxHttpSeq = 0;
+  // sendMessage 若发生在把 Promise 跑完的同一轮里，结果可能到不了 Dart。
+  // 先记在这里，由 Dart 在抽完微任务后取走。
+  globalThis.__lxPendingResults = [];
+  globalThis.__lxTakeResults = function(){
+    var a = globalThis.__lxPendingResults || [];
+    globalThis.__lxPendingResults = [];
+    try { return JSON.stringify(a); } catch (e) { return '[]'; }
+  };
+  function pushLxResult(obj){
+    globalThis.__lxPendingResults.push(obj);
+    try { sendMessage('lx_result', JSON.stringify(obj)); } catch (e) {}
+  }
   var EVENT_NAMES = {
     request: 'request', inited: 'inited', updateAlert: 'updateAlert',
     updateMusicUrl: 'updateMusicUrl'
@@ -897,9 +949,9 @@ class _LxEngine {
     try {
       Promise.resolve(h(req)).then(function(res){
         var url = (res && res.url) ? res.url : (typeof res === 'string' ? res : '');
-        sendMessage('lx_result', JSON.stringify({ reqId: reqId, url: url || '' }));
+        pushLxResult({ reqId: reqId, url: url || '' });
       }).catch(function(e){
-        sendMessage('lx_result', JSON.stringify({ reqId: reqId, err: String(e) }));
+        pushLxResult({ reqId: reqId, err: String(e) });
       });
     } catch(e){
       sendMessage('lx_result', JSON.stringify({ reqId: reqId, err: String(e) }));
