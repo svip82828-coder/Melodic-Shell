@@ -29,8 +29,7 @@ import '../../app/utils/primary_tab_refresh_mixin.dart';
 import '../../components/index.dart';
 import '../library/library_detail_pages.dart';
 import '../library/playlists_page.dart';
-import '../search/search_page.dart';
-import '../search/source_search_page.dart';
+import '../search/unified_search_page.dart';
 import '../songs/song_detail_sheet.dart';
 import '../songs/songs_page.dart';
 import 'home_source_switcher.dart';
@@ -1195,23 +1194,11 @@ class _HomePageState extends State<HomePage>
   //     比「按队列上限截断再全解」更省。
   // 要恢复「一点就播」的话去 git 历史里翻，别照着记忆重写。
 
-  /// 右上角搜索 → 综合搜索页。搜的是当前源：网易云走网易云的搜索页。
+  /// 右上角搜索 → 合并搜索页。平台在那一页里点，不再跟着当前源走。
   void _openSearch() {
-    if (_source.id == 'netease') {
-      Navigator.pushNamed(context, AppRoutes.neteaseSearch);
-      return;
-    }
-    if (_source.id != 'feiniu') {
-      Navigator.of(
-        context,
-      ).push(buildAppPageRoute<void>((_) => const SourceSearchPage()));
-      return;
-    }
-    Navigator.pushNamed(
+    Navigator.of(
       context,
-      AppRoutes.search,
-      arguments: SearchCategory.all,
-    );
+    ).push(buildAppPageRoute<void>((_) => const UnifiedSearchPage()));
   }
 
   void _openSongsPage() {

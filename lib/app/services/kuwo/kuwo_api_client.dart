@@ -133,26 +133,32 @@ class KuwoApiClient {
     return null;
   }
 
-  /// 关键字搜歌：先 www，不灵再回落 r.s。
+  /// 关键字搜歌：先 r.s，不灵再回落 www。
+  ///
+  /// 顺序 2026-12 反过来了。`www.kuwo.cn/api/www/search/searchMusicBykeyWord`
+  /// 现在固定回 `{"success":false,"message":"The request is illegal!"}`
+  /// （和榜单 / 歌手 / 歌单那批一样，多了一层 Secret 校验），命中它只是白等
+  /// 一次；`_ensureToken()` 还会先多打一轮取 token。实测 r.s 直连 0.5s 出
+  /// 30 条，所以能手先伸向 r.s。
   Future<List<KuwoSong>> search(String keyword, {int limit = 30}) async {
     final kw = keyword.trim();
     if (kw.isEmpty) return const [];
+    try {
+      final songs = await _searchRs(kw, limit);
+      if (songs.isNotEmpty) return songs;
+    } catch (e) {
+      debugPrint('[Kuwo] r.s 搜索异常：$e');
+    }
+    // 兜底：www（多数时候回 illegal，留着以防哪天 r.s 挂了）。
     try {
       final data = await _www('/api/www/search/searchMusicBykeyWord', {
         'key': kw,
         'pn': 1,
         'rn': limit,
       });
-      final list = _parseList(data?['list']);
-      if (list.isNotEmpty) return list;
+      return _parseList(data?['list']);
     } catch (e) {
       debugPrint('[Kuwo] www 搜索异常：$e');
-    }
-    // 兜底：search.kuwo.cn/r.s
-    try {
-      return await _searchRs(kw, limit);
-    } catch (e) {
-      debugPrint('[Kuwo] r.s 搜索异常：$e');
       return const [];
     }
   }

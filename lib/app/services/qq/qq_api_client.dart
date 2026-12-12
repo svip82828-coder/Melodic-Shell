@@ -157,9 +157,9 @@ class QQApiClient {
 
   /// 搜索歌曲。
   ///
-  /// 主通道是 `search_for_qq_cp` 这条纯 GET 的老接口 —— 和榜单、歌单详情
-  /// 一样，它比 musicu 上对应的模块稳得多。musicu 那条留作兜底：实测它
-  /// 偶尔返回空，表现就是「搜几次才搜得到」。
+  /// 主通道是 `soso/fcgi-bin/search_cp` 这条纯 GET 的老接口 —— 和榜单、歌单
+  /// 详情一样，它比 musicu 上对应的模块稳得多（musicu 的搜索对游客回 code
+  /// 2001，等于必须有登录态）。musicu 那条留作兜底。
   Future<List<QQSong>> searchSongs(String keyword, {int limit = 30}) async {
     final query = keyword.trim();
     if (query.isEmpty) return const [];
@@ -184,10 +184,23 @@ class QQApiClient {
     String keyword, {
     required int limit,
   }) async {
+    // 2026-12：`search_for_qq_cp`（连同 c6 / szc 两个域名）整段回 HTTP 500，
+    // 表现就是 QQ 栏永远空白 —— 主通道挂了之后兜底的 musicu 对游客回
+    // code 2001（要登录），两条路一起死。同一个 fcgi 目录下 `search_cp`
+    // 仍然正常，换成它。
+    //
+    // `new_json=1` 让 singer 从单个对象变成数组，歌手名和 mid 都能拿到；
+    // 其余字段仍是老名字（songname / songmid / albummid），模型两套都认。
     final json = await _getJson(
-      'https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp'
-      '?format=json&w=${Uri.encodeQueryComponent(keyword)}'
-      '&n=$limit&p=1&t=0',
+      'https://c.y.qq.com/soso/fcgi-bin/search_cp'
+      '?format=json&new_json=1'
+      '&w=${Uri.encodeQueryComponent(keyword)}'
+      '&n=$limit&p=1&t=0'
+      '&ct=24&qqmusic_ver=1298&remoteplace=txt.yqq.center'
+      '&aggr=1&cr=1&catZhida=1&lossless=0&flag_qc=0'
+      '&g_tk=5381&loginUin=0&hostUin=0'
+      '&inCharset=utf8&outCharset=utf-8&notice=0'
+      '&platform=yqq.json&needNewCode=0',
       referer: 'https://y.qq.com/portal/search.html',
     );
     final list = _at(json, ['data', 'song', 'list']) as List?;

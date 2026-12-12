@@ -169,7 +169,9 @@ class FeiniuSource implements MusicSource {
   Future<List<SourcePlaylist>> playlistsWithOnline() async {
     final online = await _onlinePlaylists(null);
     final charts = await _charts(null);
-    final injected = {for (final p in [...online, ...charts]) p.id};
+    final injected = {
+      for (final p in [...online, ...charts]) p.id,
+    };
     final own = await playlists(limit: 200);
     return [
       for (final p in own)
@@ -293,8 +295,23 @@ class FeiniuSource implements MusicSource {
   @override
   Future<List<SongEntity>> prepareQueue(List<SongEntity> songs) async => songs;
 
-  /// 飞牛有自己那套强类型搜索页（SearchPage），不走这个通用入口。
+  /// 搜 NAS 曲库。合并搜索页（UnifiedSearchPage）里「飞牛」那一栏走这里，
+  /// 和老的 SearchPage 用的是同一个接口、同一条地址拼法（流地址只认 guid，
+  /// 靠 Cookie 鉴权，所以不用像公网源那样起播前再取一遍）。
   @override
-  Future<List<SongEntity>> search(String keyword, {int limit = 30}) async =>
-      const [];
+  Future<List<SongEntity>> search(String keyword, {int limit = 30}) async {
+    if (!isAvailable) return const [];
+    try {
+      final page = await _api.searchTrack(query: keyword, page: 1, size: limit);
+      return page.list.map((t) {
+        final entity = _tracks.trackToSongEntity(t);
+        return entity.copyWith(
+          uri: '${_api.baseUrl}/music/api/v1/track/stream?guid=${entity.id}',
+        );
+      }).toList();
+    } catch (e) {
+      debugPrint('[FeiniuSource] search error: $e');
+      return const [];
+    }
+  }
 }

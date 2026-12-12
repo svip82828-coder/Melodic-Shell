@@ -77,6 +77,13 @@ class QQSong {
         .where((n) => n.isNotEmpty)
         .join(' / ');
     if (artists.isEmpty) {
+      // 老搜索接口不带 new_json 时 singer 是单个对象，不是数组。
+      final singleSinge = json['singer'];
+      if (singleSinge is Map && singleSinge['name'] is String) {
+        artists = singleSinge['name'] as String;
+      }
+    }
+    if (artists.isEmpty) {
       artists = (json['singername'] as String?) ?? '';
     }
 
@@ -90,10 +97,13 @@ class QQSong {
     final seconds =
         (json['interval'] as int?) ?? (json['duration'] as int?) ?? 0;
 
-    // 付费标记：pay.pay_play=1 表示整曲要会员。
+    // 付费标记：musicu 用 pay.pay_play，老搜索接口（search_cp）用
+    // pay.payplay，两套都认。1 表示整曲要会员。
     final pay = json['pay'] as Map?;
     final payPlay =
-        (pay?['pay_play'] as int?) == 1 || (json['pay_play'] as int?) == 1;
+        (pay?['pay_play'] as int?) == 1 ||
+        (pay?['payplay'] as int?) == 1 ||
+        (json['pay_play'] as int?) == 1;
 
     // 数字 songId：搜索/歌单返回里叫 id 或 songid（musicu 有时是 songInfo.id）。
     final rawId = json['id'] ?? json['songid'] ?? json['songId'];
@@ -107,7 +117,11 @@ class QQSong {
       singers: singers,
       album: albumName,
       albumMid: (albumMid != null && albumMid.isEmpty) ? null : albumMid,
-      mediaMid: (json['file'] as Map?)?['media_mid'] as String?,
+      mediaMid:
+          ((json['file'] as Map?)?['media_mid'] as String?) ??
+          // 搜索接口把 media_mid 放在顶层，不在 file 里。独家 / VIP 歌的
+          // media_mid 和 mid 不同，取不到就拼不出播放地址。
+          (json['media_mid'] as String?),
       durationMs: seconds * 1000,
       payPlay: payPlay,
     );

@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   build-windows:
+    # 这轮只出 Android + iOS，Windows 桌面版跳过；要出时删掉下面这行 if: false
+    if: false
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -106,6 +108,8 @@ jobs:
   # macOS：随 release 发布（绿色版 zip，内含 Melodic.app）。
   # 未做签名公证，用户首次打开需 右键 → 打开 绕过 Gatekeeper。
   build-macos:
+    # 这轮只出 Android + iOS，macOS 桌面版跳过；要出时删掉下面这行 if: false
+    if: false
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -188,6 +192,8 @@ jobs:
           path: Melodic-v*-iOS-unsigned.ipa
 
   publish:
+    # 这轮不出 Release（只拿 Artifacts），要恢复时删掉下面这行 if: false
+    if: false
     runs-on: ubuntu-latest
     needs: [build-windows, build-android, build-macos, build-ios]
     steps:
