@@ -426,7 +426,17 @@ class UnblockSourceService {
 
     // 一家一家问。拿到地址就停。官方和免费内置源不在这条链上。
     final chain = <(String, Future<String?> Function())>[];
-    if (lxEnabled) chain.add(('脚本', () => tryLx(background)));
+    if (lxEnabled) {
+      final lxEntry = ('脚本', () => tryLx(background));
+      if (background) {
+        // 预取（队列里除正在播的其它歌）先把脚本放最前：脚本拿的是这首歌的
+        // 真实地址，跨平台兜底要按歌名重搜、慢且容易搜错版本。内置源仍在
+        // 后面接力；正播那首 background 为假，顺序不变。
+        chain.insert(0, lxEntry);
+      } else {
+        chain.add(lxEntry);
+      }
+    }
     if (ikunAvailable) chain.add(('爱酷', tryIkun));
     if (lianlanOk) chain.add(('聆澜', tryLianlan));
 
