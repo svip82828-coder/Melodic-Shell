@@ -245,6 +245,9 @@ class IslandLyricNotification(private val context: Context) {
                 if (uiState.aodLyrics) null else uiState.songInfo
             )
             .setContentText(uiState.notificationTitleRight)
+            // 点灵动岛 / 通知卡片回到 App。实时通知那条路一直有这一句，焦点通知
+            // 这条路漏了 —— 表现为「岛上能看到歌词，点它没反应、回不到软件」。
+            .setContentIntent(getContentPendingIntent())
             .addExtras(extras)
 
         val notification = builder.build()

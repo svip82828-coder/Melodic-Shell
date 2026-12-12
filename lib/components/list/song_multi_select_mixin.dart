@@ -9,6 +9,7 @@ import '../../pages/library/playlists_page.dart' show showAddToPlaylistDialog;
 import '../../app/router/app_router.dart';
 import '../feedback/app_toast.dart';
 import 'multi_select_bottom_bar.dart';
+
 /// 全局多选活动计数：当前有多少个页面处于多选状态。
 ///
 /// 平板/TV/Windows 布局的迷你播放器由 [TabletLayoutHost] 统一渲染，不感知
@@ -51,7 +52,8 @@ mixin SongMultiSelectMixin<T extends StatefulWidget>
   }
 
   /// 页面提供：移除收藏成功后收到被移除的 id 列表（收藏页据此清理本地列表）。
-  void Function(List<String> removedIds)? get onSongsRemovedFromFavorite => null;
+  void Function(List<String> removedIds)? get onSongsRemovedFromFavorite =>
+      null;
   late final _multiSelect = createSignal(false);
   late final _selectedIds = createSignal<Set<String>>({});
 
@@ -90,8 +92,8 @@ mixin SongMultiSelectMixin<T extends StatefulWidget>
     // "setState when widget tree was locked"。
     if (_multiSelect.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        globalMultiSelectActive.value =
-            (globalMultiSelectActive.value - 1).clamp(0, 1 << 30);
+        globalMultiSelectActive.value = (globalMultiSelectActive.value - 1)
+            .clamp(0, 1 << 30);
       });
     }
     super.dispose();
@@ -104,9 +106,14 @@ mixin SongMultiSelectMixin<T extends StatefulWidget>
   void toggleSelectAll() {
     final songs = multiSelectSongs;
     if (songs.isEmpty) return;
-    _selectedIds.value = _selectedIds.value.length == songs.length
-        ? <String>{}
-        : songs.map((e) => e.id).toSet();
+    if (_selectedIds.value.length == songs.length) {
+      // 「取消全选」就是退出多选：直接回到普通列表。只把勾去掉、人还留在
+      // 多选模式里的话，还得再点一下左上角才出得去 —— 用户嫌多一步。
+      // exitMultiSelect() 内部会把选中的 id 一起清空。
+      exitMultiSelect();
+      return;
+    }
+    _selectedIds.value = songs.map((e) => e.id).toSet();
   }
 
   void toggleSongSelection(String id) {
@@ -120,7 +127,11 @@ mixin SongMultiSelectMixin<T extends StatefulWidget>
   }
 
   /// tile 左侧：多选中显示勾选圈（保留原封面在右侧）。
-  Widget selectionLeading(BuildContext context, Widget? original, bool selected) {
+  Widget selectionLeading(
+    BuildContext context,
+    Widget? original,
+    bool selected,
+  ) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -164,15 +175,12 @@ mixin SongMultiSelectMixin<T extends StatefulWidget>
   Future<void> addSelectedToFavorite() async {
     final ids = _selectedIds.value.toList();
     if (ids.isEmpty) return;
-    final failed =
-        await FeiNiuFavoriteService.instance.favoriteAll(ids);
+    final failed = await FeiNiuFavoriteService.instance.favoriteAll(ids);
     if (!mounted) return;
     final ok = ids.length - failed;
     AppToast.show(
       context,
-      failed == 0
-          ? '已收藏 $ok 首歌曲'
-          : '已收藏 $ok 首，$failed 首失败',
+      failed == 0 ? '已收藏 $ok 首歌曲' : '已收藏 $ok 首，$failed 首失败',
       type: failed == 0 ? ToastType.success : ToastType.error,
     );
     await onMultiSelectDone?.call();
@@ -182,16 +190,13 @@ mixin SongMultiSelectMixin<T extends StatefulWidget>
   Future<void> removeSelectedFromFavorite() async {
     final ids = _selectedIds.value.toList();
     if (ids.isEmpty) return;
-    final failed =
-        await FeiNiuFavoriteService.instance.unfavoriteAll(ids);
+    final failed = await FeiNiuFavoriteService.instance.unfavoriteAll(ids);
     if (!mounted) return;
     final removed = ids.length - failed;
     onSongsRemovedFromFavorite?.call(ids);
     AppToast.show(
       context,
-      failed == 0
-          ? '已移除收藏 $removed 首歌曲'
-          : '已移除收藏 $removed 首，$failed 首失败',
+      failed == 0 ? '已移除收藏 $removed 首歌曲' : '已移除收藏 $removed 首，$failed 首失败',
       type: failed == 0 ? ToastType.success : ToastType.error,
     );
     await onMultiSelectDone?.call();

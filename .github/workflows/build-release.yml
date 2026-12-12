@@ -183,6 +183,28 @@ jobs:
           rm -rf "$STAGE" && mkdir -p "$STAGE/Payload"
           cp -R build/ios/iphoneos/Runner.app "$STAGE/Payload/"
           cd "$STAGE"
+
+          # 主程序 ad-hoc 签一下，注入写死 bundle id 的 application-identifier。
+          # 巨魔见主程序没有任何权限时会填 TROLLTROLL.*（通配符），系统「正在播放」
+          # （灵动岛 / 锁屏卡片）靠它认 app，认成通配符就点不回软件。
+          APP_PATH="Payload/Runner.app"
+          BUNDLE_ID=$(plutil -extract CFBundleIdentifier raw "$APP_PATH/Info.plist")
+          EXE=$(plutil -extract CFBundleExecutable raw "$APP_PATH/Info.plist")
+          cat > /tmp/ents.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>application-identifier</key><string>TROLLTROLL.${BUNDLE_ID}</string>
+            <key>com.apple.developer.team-identifier</key><string>TROLLTROLL</string>
+            <key>keychain-access-groups</key><array><string>TROLLTROLL.*</string><string>com.apple.token</string></array>
+          </dict></plist>
+          EOF
+          plutil -lint /tmp/ents.plist
+          cp "$APP_PATH/$EXE" "/tmp/$EXE"
+          codesign -f -s - -i "$BUNDLE_ID" --entitlements /tmp/ents.plist --timestamp=none "/tmp/$EXE"
+          cp "/tmp/$EXE" "$APP_PATH/$EXE"
+          codesign -d --entitlements - "$APP_PATH/$EXE" 2>&1 || true
+
           ditto -c -k --sequesterRsrc --keepParent Payload \
             "${GITHUB_WORKSPACE}/Melodic-v${VERSION}-iOS-unsigned.ipa"
       - name: 上传 iOS 产物

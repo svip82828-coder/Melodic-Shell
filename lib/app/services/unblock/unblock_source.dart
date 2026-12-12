@@ -296,6 +296,12 @@ class UnblockSourceService {
     }
   }
 
+  /// 换播放音质：写进配置，下一首起生效（不改当前这首）。
+  Future<void> setQuality(String quality) async {
+    if (config.value.quality == quality) return;
+    await save(config.value.copyWith(quality: quality));
+  }
+
   Future<void> save(UnblockSourceConfig value) async {
     config.value = value;
     try {
@@ -842,5 +848,30 @@ class UnblockSourceService {
       if (node != null) return node;
     }
     return null;
+  }
+}
+
+/// 播放音质档位。空壳同样给播放页底部那个音质按钮用；这里只有档位定义，
+/// 不含任何内置密钥/内置音源。
+class PlaybackQualityOption {
+  const PlaybackQualityOption(this.id, this.label, this.short);
+
+  final String id;
+  final String label;
+  final String short;
+
+  static const List<PlaybackQualityOption> all = [
+    PlaybackQualityOption('128k', '标准 128k', '标准'),
+    PlaybackQualityOption('320k', '高 320k', '高'),
+    PlaybackQualityOption('flac', '无损 FLAC', '无损'),
+    PlaybackQualityOption('flac24bit', 'Hi-Res 24bit', 'Hi-Res'),
+  ];
+
+  static PlaybackQualityOption of(String id) {
+    final key = id.trim().toLowerCase();
+    for (final o in all) {
+      if (o.id == key) return o;
+    }
+    return all[1];
   }
 }

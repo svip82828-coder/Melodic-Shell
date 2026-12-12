@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:signals_flutter/signals_flutter.dart' hide computed;
 
 import '../../app/router/app_page_route.dart';
-import '../../app/router/app_router.dart';
 import '../../app/services/feiniu/api_client.dart';
 import '../../app/services/feiniu/track_service.dart';
 import '../../app/services/player_service.dart';
@@ -22,7 +21,6 @@ import '../../app/utils/api_cache_manager.dart';
 import '../../app/utils/deferred_page_init_mixin.dart';
 import '../../app/utils/primary_tab_refresh_mixin.dart';
 import '../../components/index.dart';
-import '../search/search_page.dart';
 import '../library/library_detail_pages.dart';
 import '../library/folders_page.dart';
 import 'song_detail_sheet.dart';
@@ -467,10 +465,6 @@ class _SongsPageState extends State<SongsPage>
     _currentId.value = song?.id;
   }
 
-  void _openSearch() {
-    Navigator.pushNamed(context, AppRoutes.search, arguments: SearchCategory.song);
-  }
-
   /// 打开文件夹视图（服务端增强）。未开启时引导到设置页。
   void _openFolders() {
     if (LyricCompanionSettings.enabled.value) {
@@ -655,11 +649,6 @@ class _SongsPageState extends State<SongsPage>
                       onTap: toggleMultiSelect,
                     ),
                     SortActionButton(onTap: _showSortSheet),
-                    IconButton(
-                      tooltip: '搜索',
-                      icon: const Icon(Icons.search_rounded),
-                      onPressed: _openSearch,
-                    ),
                     const SizedBox(width: 4),
                   ],
             backgroundColor: Colors.transparent,
@@ -808,6 +797,9 @@ class _SongsPageState extends State<SongsPage>
                               onLongPress: isMultiSelecting
                                   ? null
                                   : () => _showSongDetail(song),
+                              onMore: isMultiSelecting
+                                  ? null
+                                  : () => _showSongDetail(song),
                             ),
                           );
                         },
@@ -871,6 +863,7 @@ class _SongListTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onMore;
 
   const _SongListTile({
     required this.song,
@@ -880,6 +873,7 @@ class _SongListTile extends StatelessWidget {
     this.selected = false,
     required this.onTap,
     this.onLongPress,
+    this.onMore,
   });
 
   @override
@@ -953,6 +947,21 @@ class _SongListTile extends StatelessWidget {
                   color: theme.colorScheme.primary,
                   animating: true,
                 ),
+              ),
+            // 竖三点：和播放页、搜索页同一个长按面板的入口。多选时不显示，
+            // 那行已经够挤，而且选中的时候点开面板也没意义。
+            if (!multiSelect)
+              IconButton(
+                tooltip: '更多',
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                ),
+                onPressed: onMore,
               ),
           ],
         ),

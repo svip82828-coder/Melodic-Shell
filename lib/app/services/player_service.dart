@@ -557,7 +557,12 @@ class PlayerService with WidgetsBindingObserver {
         final cur = currentSong.value;
         if (cur != null) {
           _networkRetryCounts.remove(cur.id);
-          _onlineUrlRetriedSongIds.remove(cur.id);
+          // 这里**不能**清 `_onlineUrlRetriedSongIds`：那是个「这首歌已经重取过
+          // 一次地址」的标记。mpv 有个坏行为是「打开成功 → 播一下就失败」，
+          // 每次 ready 都把标记清掉，下一次失败又会重取一遍同一条死地址 ——
+          // 日志里同一首歌反复 activate/重取/失败就是这么来的，用户看到的是
+          // 「一个拿不到的歌死在那，其它歌在播」。标记只在 playQueue（换队列）
+          // 时清，一首歌一个队列里最多重取一次，第二次直接跳过。
         }
       }
       // 无损大文件（media_kit 直连原始流）对网络要求高：缓冲超时提示网络缓慢。
@@ -1124,8 +1129,8 @@ class PlayerService with WidgetsBindingObserver {
       if (actualIdx != null && actualIdx >= 0) {
         // media_kit：解复用失败时索引已经滑到下一项。只在它仍停在我们
         // 请求的那一首时才采纳，避免把 UI 改去下一首。
-        final adopt = target.kind != EngineKind.mediaKit ||
-            actualIdx == localIndex;
+        final adopt =
+            target.kind != EngineKind.mediaKit || actualIdx == localIndex;
         if (adopt) {
           final actualLogical = _activeRunStart + actualIdx;
           if (actualLogical >= 0 && actualLogical < queue.value.length) {
@@ -1893,6 +1898,8 @@ class PlayerService with WidgetsBindingObserver {
     await _clearPersistedPlaybackState();
   }
 
+  /// 换了播放音质：把当前这首的直链缓存全作废，按新音质重解一次，
+  /// 进度和播放状态都保住（不重排队列、不打断后面预取的歌）。
   Future<void> _reloadQueue(
     List<SongEntity> songs,
     int startIndex, {
@@ -2183,11 +2190,7 @@ class PlayerService with WidgetsBindingObserver {
   }
 
   bool _isThirdPartyOnline(SongEntity song) =>
-      song.isNetease ||
-      song.isQQ ||
-      song.isKugou ||
-      song.isKuwo ||
-      song.isMigu;
+      song.isNetease || song.isQQ || song.isKugou || song.isKuwo || song.isMigu;
 
   /// 丢掉在线歌的播放地址缓存，下次取址会重新走音源。
   void _invalidateOnlinePlaybackUrl(SongEntity song) {

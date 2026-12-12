@@ -58,6 +58,16 @@ EngineKind routeForFormat(String? format, {String? codec}) {
 /// `resolvedCodecFor`（会话内缓存），对列表接口已带 `audioSpec.format` /
 /// `audioSpec.codec` 的曲目零网络开销。
 Future<EngineKind> routeForSong(SongEntity song) async {
+  // 公网源（网易 / QQ / 酷狗 / 酷我 / 咪咕）的 format、codec 恒为空，
+  // resolvedFormatFor 拿不到就走 `_resolveSpec` → 请求**飞牛的**
+  // `/track/metadata`。NAS 没登录 / 连不上时这一下要等好几秒超时，而结果
+  // 对路由毫无影响（空格式本来就是默认 justAudio）。表现就是「切到公网源后
+  // 点第一首要等 3-5 秒，第二首又秒播」—— 因为第一次失败后 format 被缓存了。
+  // 这些源直接给默认路由，不去问 NAS。
+  if (song.isNetease || song.isQQ || song.isKugou || song.isKuwo ||
+      song.isMigu) {
+    return routeForFormat(null);
+  }
   final format = await FeiNiuTranscodeService.instance.resolvedFormatFor(song);
   final codec = await FeiNiuTranscodeService.instance.resolvedCodecFor(song);
   return routeForFormat(format, codec: codec);

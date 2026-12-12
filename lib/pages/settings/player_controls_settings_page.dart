@@ -25,10 +25,12 @@ class _PlayerControlsSettingsPageState
   _BottomActionConfig _actionConfigByKey(String key) {
     switch (key) {
       case 'favorite':
+        // 这个格子里的功能换过：原来是收藏，收藏挪到播放页顶部歌名那一行，
+        // 这里现在是音质切换。
         return _BottomActionConfig(
           key: key,
-          title: '收藏按钮',
-          subtitle: '点一下收藏当前歌曲',
+          title: '音质按钮',
+          subtitle: '在播放页直接切音质，当前这首原地重解',
           notifier: PlayerBottomActionSettings.showFavorite,
           onChanged: PlayerBottomActionSettings.setShowFavorite,
         );

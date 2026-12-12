@@ -4,6 +4,7 @@ import 'package:signals_flutter/signals_flutter.dart' hide computed;
 import '../../../app/state/settings_state.dart';
 import '../../../app/state/song_state.dart';
 import 'cast_button.dart';
+import 'player_favorite_icon.dart';
 
 class PlayerHeader extends StatelessWidget {
   final Signal<SongEntity?> songSignal;
@@ -58,6 +59,8 @@ class PlayerHeader extends StatelessWidget {
                   ],
                 ),
               ),
+              // 收藏挪到歌名这一行的右边（原来在底部操作栏，那个位置让给音质）。
+              PlayerFavoriteIcon(song: song),
               // 右上角 DLNA 投屏按钮（仅 Android 显示）
               CastButton(songSignal: songSignal),
             ],

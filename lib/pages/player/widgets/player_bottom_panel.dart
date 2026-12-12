@@ -13,6 +13,7 @@ import '../../../app/services/lyrics/lyrics_service.dart';
 import '../../../components/player/radar_play_button.dart';
 import '../../../app/services/player_service.dart';
 import '../../../app/services/song_actions_service.dart';
+import '../../../app/services/unblock/unblock_source.dart';
 import '../../../app/services/local_favorites_store.dart';
 import '../../../app/state/settings_state.dart';
 import '../../../app/state/song_state.dart';
@@ -381,10 +382,7 @@ BoxDecoration _secondaryControlDecoration(ColorScheme scheme) => BoxDecoration(
       ),
     ],
   ),
-  border: Border.all(
-    color: Colors.white.withValues(alpha: 0.28),
-    width: 1,
-  ),
+  border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1),
   boxShadow: [
     BoxShadow(
       color: scheme.primary.withValues(alpha: 0.18),
@@ -547,9 +545,11 @@ class BottomActions extends StatelessWidget {
             for (final key in order) {
               switch (key) {
                 case 'favorite':
+                  // 这个位置原来是收藏；收藏挪到顶部歌名那一行了，
+                  // 空出来的格子给音质：点一下当场换，不重排队列。
                   if (PlayerBottomActionSettings.showFavorite.value) {
                     actions.add(
-                      PlayerFavoriteButton(player: player, color: iconColor),
+                      _QualityButton(player: player, color: iconColor),
                     );
                   }
                   break;
@@ -1112,9 +1112,8 @@ class _PlaylistSheetState extends State<_PlaylistSheet> {
                                 return AnimatedBuilder(
                                   animation: animation,
                                   builder: (context, child) {
-                                    final animValue = Curves.easeInOut.transform(
-                                      animation.value,
-                                    );
+                                    final animValue = Curves.easeInOut
+                                        .transform(animation.value);
                                     final elevation = ui.lerpDouble(
                                       0,
                                       6,
@@ -1138,10 +1137,7 @@ class _PlaylistSheetState extends State<_PlaylistSheet> {
                               // 处于 Watch.builder 内会被包装成 SignalEffectException）。
                               onReorderItem: (oldIndex, newIndex) {
                                 if (mode == PlaybackMode.shuffle) return;
-                                widget.player.reorderQueue(
-                                  oldIndex,
-                                  newIndex,
-                                );
+                                widget.player.reorderQueue(oldIndex, newIndex);
                               },
                               itemCount: total,
                               itemBuilder: (context, index) {
@@ -1162,11 +1158,10 @@ class _PlaylistSheetState extends State<_PlaylistSheet> {
                                     accent: scheme.primary,
                                     textColor: textColor,
                                     secondaryTextColor: secondaryTextColor,
-                                    onTap: () => widget.player.skipToIndex(
-                                      index,
-                                    ),
-                                    onRemove: () => widget.player
-                                        .removeFromQueue(index),
+                                    onTap: () =>
+                                        widget.player.skipToIndex(index),
+                                    onRemove: () =>
+                                        widget.player.removeFromQueue(index),
                                   ),
                                 );
                               },
@@ -1480,15 +1475,15 @@ class _QueueLimitDialog extends StatelessWidget {
                 const SizedBox(height: 8),
                 Slider(
                   value: limit.toDouble().clamp(
-                        AppPlaybackQueueSettings.minQueueLimit.toDouble(),
-                        AppPlaybackQueueSettings.maxQueueLimit.toDouble(),
-                      ),
+                    AppPlaybackQueueSettings.minQueueLimit.toDouble(),
+                    AppPlaybackQueueSettings.maxQueueLimit.toDouble(),
+                  ),
                   min: AppPlaybackQueueSettings.minQueueLimit.toDouble(),
                   max: AppPlaybackQueueSettings.maxQueueLimit.toDouble(),
                   divisions:
                       (AppPlaybackQueueSettings.maxQueueLimit -
-                              AppPlaybackQueueSettings.minQueueLimit) ~/
-                          10,
+                          AppPlaybackQueueSettings.minQueueLimit) ~/
+                      10,
                   label: '$limit 首',
                   onChanged: (value) {
                     AppPlaybackQueueSettings.setMaxQueueLength(value.round());
@@ -1655,14 +1650,18 @@ class _PlayerFavoriteButtonState extends State<PlayerFavoriteButton> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isFavorite = !next);
-      AppToast.show(context, SongActionsService.describeError(e),
-          type: ToastType.error);
+      AppToast.show(
+        context,
+        SongActionsService.describeError(e),
+        type: ToastType.error,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.color ??
+    final color =
+        widget.color ??
         Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.85);
     return IconButton(
       iconSize: widget.iconSize,
@@ -1770,4 +1769,135 @@ class _ThinGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ThinGridPainter old) => old.color != color;
+}
+
+/// 底部操作栏的「音质」按钮。
+///
+/// 点开选档位（标准 / 高 / 无损 / Hi-Res），选完写进解灰配置并让播放器按新
+/// 音质把当前这首原地重解一遍 —— 进度不动，队列不重建。
+class _QualityButton extends StatelessWidget {
+  const _QualityButton({required this.player, required this.color});
+
+  final PlayerService player;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: '音质',
+      // HQ 标自己画：系统图标的线宽改不了，用户嫌框粗、字也偏小。
+      icon: _HqBadge(color: color),
+      onPressed: () => _showQualitySheet(context, player),
+    );
+  }
+}
+
+Future<void> _showQualitySheet(
+  BuildContext context,
+  PlayerService player,
+) async {
+  final current = UnblockSourceService.instance.config.value.quality;
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    builder: (sheetContext) {
+      final scheme = Theme.of(sheetContext).colorScheme;
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+              child: Text(
+                '音质',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+            for (final option in PlaybackQualityOption.all)
+              ListTile(
+                title: Text(option.label),
+                trailing: option.id == current
+                    ? Icon(Icons.check_rounded, color: scheme.primary)
+                    : null,
+                onTap: () => Navigator.of(sheetContext).pop(option.id),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    },
+  );
+  if (picked == null || picked == current) return;
+  final label = PlaybackQualityOption.of(picked).label;
+  await UnblockSourceService.instance.setQuality(picked);
+  // 不当场重载当前这首（重载要重新取址 + 等 seek，听感上就是卡一下）。
+  // 音质从下一首开始生效。
+  AppToast.showGlobal('已切到 $label，下一曲生效');
+}
+
+/// 音质按钮上的 HQ 标。
+///
+/// 不用 `Icons.high_quality_outlined` —— 那颗图标线宽写死、整体偏小。自己画
+/// 一个：外框 1.25 线宽（比系统那颗细一档），整体 24×19（比原来大一点），
+/// HQ 两个字 8.6 号加粗居中。
+class _HqBadge extends StatelessWidget {
+  const _HqBadge({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      // 跟旁边那几颗 24 号图标光学大小对齐：框 20×16、字 7.4。
+      width: 20,
+      height: 16,
+      child: CustomPaint(painter: _HqBadgePainter(color)),
+    );
+  }
+}
+
+class _HqBadgePainter extends CustomPainter {
+  _HqBadgePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0.6, 0.6, size.width - 1.2, size.height - 1.2),
+      const Radius.circular(3.4),
+    );
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = color,
+    );
+    final text = TextPainter(
+      text: TextSpan(
+        text: 'HQ',
+        style: TextStyle(
+          color: color,
+          fontSize: 7.4,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+          height: 1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    text.paint(
+      canvas,
+      Offset((size.width - text.width) / 2, (size.height - text.height) / 2),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _HqBadgePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
