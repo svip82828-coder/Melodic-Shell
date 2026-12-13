@@ -52,6 +52,8 @@ jobs:
             pubspec.yaml
 
   build-android:
+    # 默认只出 iOS：安卓等实机验证没问题再打开（删掉下面这行）。
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
