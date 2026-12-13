@@ -195,6 +195,9 @@ class _LxEngine {
 
   final Map<int, Completer<String?>> _invokeWaiters = {};
   final Map<String, Completer<void>> _initedWaiters = {};
+
+  /// JS 侧 setTimeout / setInterval 登记的定时器（id 由 JS 自增分配）。
+  final Map<int, Timer> _jsTimers = {};
   final Map<String, List<String>> _sources = {};
 
   List<String> sourcesOf(String scriptId) => _sources[scriptId] ?? const [];
@@ -457,6 +460,39 @@ class _LxEngine {
       }
       return null;
     });
+    // 脚本的定时器：JS 侧没有 setTimeout，登记转到这里来。
+    // 一次性 Timer 到点 evaluate 回 __lxFireTimer；interval 用 Timer.periodic。
+    _rt.onMessage('lx_timer', (dynamic args) {
+      final map = _asMap(args);
+      final op = (map['op'] ?? '').toString();
+      final raw = map['id'];
+      final id = raw is int ? raw : (raw is num ? raw.toInt() : 0);
+      if (id <= 0) return null;
+      if (op == 'clear') {
+        _jsTimers.remove(id)?.cancel();
+        return null;
+      }
+      final rawMs = map['ms'];
+      final ms = rawMs is int ? rawMs : (rawMs is num ? rawMs.toInt() : 0);
+      final repeat = map['repeat'] == true;
+      _jsTimers.remove(id)?.cancel();
+      final delay = Duration(milliseconds: ms < 1 ? 1 : ms);
+      if (repeat) {
+        _jsTimers[id] = Timer.periodic(delay, (_) {
+          _rt.evaluate(
+            'globalThis.__lxFireTimer && globalThis.__lxFireTimer($id);',
+          );
+        });
+      } else {
+        _jsTimers[id] = Timer(delay, () {
+          _jsTimers.remove(id);
+          _rt.evaluate(
+            'globalThis.__lxFireTimer && globalThis.__lxFireTimer($id);',
+          );
+        });
+      }
+      return null;
+    });
     // 脚本声明支持的源（带 scriptId）。
     _rt.onMessage('lx_inited', (dynamic args) {
       final map = _asMap(args);
@@ -660,18 +696,16 @@ class _LxEngine {
     if (code != null && code != 200 && code != 0) return false;
     final play = body['url'];
     if (play is! String) return false;
-    if (!play.startsWith('http://') && !play.startsWith('https://')) return false;
+    if (!play.startsWith('http://') && !play.startsWith('https://')) {
+      return false;
+    }
     final waiter = _invokeWaiters[reqId];
     if (waiter == null || waiter.isCompleted) return false;
     waiter.complete(play);
     return true;
   }
 
-  void _resolveHttp(
-    dynamic id,
-    String? err,
-    Object? result,
-  ) {
+  void _resolveHttp(dynamic id, String? err, Object? result) {
     final errJson = err == null ? 'null' : jsonEncode(err);
     final resJson = result == null ? 'null' : jsonEncode(result);
     try {
@@ -954,6 +988,43 @@ class _LxEngine {
     globalThis.__lxScripts[scriptId] = { handlers: handlers, lx: obj };
     return obj;
   }
+  // ---- 定时器兼容层（2026-12-13）----
+  // QuickJS / JavaScriptCore 没有 setTimeout，可现成脚本大量用它做「这次请求多久
+  // 没回就放弃」：`new Promise(function(r){ var t = setTimeout(...); ... })`。
+  // 一调就 ReferenceError，Promise 构造器里抛错 = 整个 promise reject，于是
+  // 该脚本所有平台都返回空 —— 表现就是「脚本装了，但每首都没地址」。
+  // 这里把定时器登记转给 Dart，到点再 evaluate 回来触发回调。
+  globalThis.__lxTimers = {};
+  globalThis.__lxTimerSeq = 0;
+  globalThis.__lxFireTimer = function(id){
+    var t = globalThis.__lxTimers[id];
+    if (!t) return;
+    if (!t.repeat) delete globalThis.__lxTimers[id];
+    try { t.fn(); } catch (e) { try { console.log('timer cb error: ' + e); } catch (e2) {} }
+  };
+  globalThis.setTimeout = function(fn, ms){
+    if (typeof fn !== 'function') return 0;
+    var id = ++globalThis.__lxTimerSeq;
+    globalThis.__lxTimers[id] = { fn: fn, repeat: false };
+    try { sendMessage('lx_timer', JSON.stringify({ op: 'set', id: id, ms: ms || 0, repeat: false })); }
+    catch (e) { delete globalThis.__lxTimers[id]; }
+    return id;
+  };
+  globalThis.setInterval = function(fn, ms){
+    if (typeof fn !== 'function') return 0;
+    var id = ++globalThis.__lxTimerSeq;
+    globalThis.__lxTimers[id] = { fn: fn, repeat: true };
+    try { sendMessage('lx_timer', JSON.stringify({ op: 'set', id: id, ms: ms || 0, repeat: true })); }
+    catch (e) { delete globalThis.__lxTimers[id]; }
+    return id;
+  };
+  globalThis.clearTimeout = function(id){
+    if (!id) return;
+    delete globalThis.__lxTimers[id];
+    try { sendMessage('lx_timer', JSON.stringify({ op: 'clear', id: id })); } catch (e) {}
+  };
+  globalThis.clearInterval = globalThis.clearTimeout;
+
   globalThis.__lxDefineScript = function(scriptId, info, body){
     if (typeof info === 'function') { body = info; info = null; }
     var lx = makeLx(scriptId, info);
