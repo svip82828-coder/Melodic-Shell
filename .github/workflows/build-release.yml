@@ -156,8 +156,7 @@ jobs:
   # Xcode 免费账号等，7 天过期需重签）。未配置 Apple 开发者签名，
   # 故不参与发布门槛：构建失败不影响其他平台发布。
   build-ios:
-    # 2026-12-14 晚：arm64 池一直排队，试 Intel 池（macos-13）。
-    runs-on: macos-13
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
