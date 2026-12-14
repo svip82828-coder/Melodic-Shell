@@ -254,6 +254,52 @@ class MiguSource implements MusicSource {
     ];
   }
 
+  /// 歌手分类标签 → tab（`huayu-nan` 这种）。
+  Map<String, String>? _artistTabs;
+
+  /// 歌手索引列表缓存（tab → 歌手列表）。索引一次给全（华语男 1398 个、约 400KB），
+  /// 「全部」和分类都要用，缓存在内存里避免来回拉。
+  final Map<String, List<({String id, String name, String? pic})>>
+  _singerListCache = {};
+
+  Future<List<({String id, String name, String? pic})>> _singerList(
+    String tab,
+  ) async {
+    final hit = _singerListCache[tab];
+    if (hit != null) return hit;
+    final list = await _api.singerIndexList(tab);
+    if (list.isNotEmpty) _singerListCache[tab] = list;
+    return list;
+  }
+
+  /// 歌手分类：华语 / 欧美 / 日韩 × 男 / 女 / 组合（9 组，来自咪咕歌手索引）。
+  /// 2026-12-15 补——之前歌手页只有写死的 20 个名字。
+  Future<Map<String, List<String>>> artistCategoryGroups() async {
+    final tabs = await _api.singerIndexTabs();
+    if (tabs.isEmpty) return const {};
+    final groups = <String, List<String>>{};
+    final map = <String, String>{};
+    for (final t in tabs) {
+      final label = t.group.isEmpty ? t.name : '${t.group}·${t.name}';
+      map[label] = t.tab;
+      groups.putIfAbsent(t.group.isEmpty ? '歌手' : t.group, () => []).add(label);
+    }
+    _artistTabs = map;
+    return groups;
+  }
+
+  /// 按分类拉歌手（一次给全，点进去走 mgs/歌手 id → 该歌手歌曲）。
+  Future<List<SourcePlaylist>> artistsByCategory(String cat) async {
+    if (_artistTabs == null) await artistCategoryGroups();
+    final tab = _artistTabs?[cat];
+    if (tab == null) return const [];
+    final list = await _singerList(tab);
+    return [
+      for (final s in list)
+        SourcePlaylist(id: 'mga:${s.id}', name: s.name, coverId: s.pic),
+    ];
+  }
+
   /// 热门歌手（首页「歌手」入口）。点进去是该歌手的歌（搜索，带封面）。
   static const List<String> _hotArtists = [
     '周杰伦',
@@ -297,6 +343,31 @@ class MiguSource implements MusicSource {
   }
 
   Future<List<SourcePlaylist>> artists({int limit = 30}) async {
+    // 「全部」用咪咕歌手索引的华语男 / 女（索引顺序就是按热度排的），交错取前 N：
+    // 名字 + 歌手 id + 头像都是索引接口直接给的。之前这里用写死的 20 个名字，
+    // 头像靠搜歌凑（ArtistCoverCache），大多拿不到，页面上全是兜底图。
+    final boys = await _singerList('huayu-nan');
+    final girls = await _singerList('huayu-nv');
+    if (boys.isNotEmpty || girls.isNotEmpty) {
+      final out = <SourcePlaylist>[];
+      final seen = <String>{};
+      var i = 0;
+      while (out.length < limit && (i < boys.length || i < girls.length)) {
+        for (final s in [
+          if (i < boys.length) boys[i],
+          if (i < girls.length) girls[i],
+        ]) {
+          if (out.length >= limit) break;
+          if (!seen.add(s.id)) continue;
+          out.add(
+            SourcePlaylist(id: 'mga:${s.id}', name: s.name, coverId: s.pic),
+          );
+        }
+        i++;
+      }
+      if (out.isNotEmpty) return out;
+    }
+    // 索引拿不到才退回写死的热门名单（头像靠搜歌兜底）
     final covers = await _artistCovers.covers(_hotArtists);
     final ids = await _resolveSingerIds();
     return [
@@ -391,5 +462,7 @@ class MiguSource implements MusicSource {
   void reset() {
     _hotCache = null;
     _hotInflight = null;
+    _artistTabs = null;
+    _singerListCache.clear();
   }
 }

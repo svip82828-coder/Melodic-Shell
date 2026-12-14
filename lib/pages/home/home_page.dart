@@ -985,6 +985,8 @@ class _HomePageState extends State<HomePage>
           onTap: () => _openSourcePlaylists(
             '歌手',
             source.artists,
+            categoriesLoader: source.artistCategoryGroups,
+            categoryLoader: source.artistsByCategory,
             onRefresh: () async => source.reset(),
           ),
         ),
@@ -1051,7 +1053,12 @@ class _HomePageState extends State<HomePage>
           icon: Icons.people_rounded,
           label: '歌手',
           accent: const Color(0xFF14B8A6),
-          onTap: () => _openSourcePlaylists('歌手', source.artists),
+          onTap: () => _openSourcePlaylists(
+            '歌手',
+            source.artists,
+            categoriesLoader: source.artistCategoryGroups,
+            categoryLoader: source.artistsByCategory,
+          ),
         ),
         _localShortcut(),
       ];

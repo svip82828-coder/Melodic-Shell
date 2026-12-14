@@ -101,6 +101,7 @@ class QQSource implements MusicSource {
     _cloudCache = null;
     _favoriteCache = null;
     _playlistTagIds = null;
+    _artistTagValues = null;
     _artistInfo.clear();
   }
 
@@ -193,8 +194,19 @@ class QQSource implements MusicSource {
     }
   }
 
-  /// 热门歌手（首页「歌手」入口）。逐个搜歌手补 mid / 头像，缓存复用。
-  Future<List<SourcePlaylist>> artists({int limit = 30}) async {
+  /// 歌手分类（地区 / 性别 / 流派 / 字母）→ 一组筛选条件。
+  Map<String, ({int area, int sex, int genre, int index})>? _artistTagValues;
+
+  /// 热门歌手（首页「歌手」入口，未选分类时的默认列表）：QQ 热门歌手第 1 页
+  /// （80 个，头像接口直接给）；接口拿不到才退回写死的 20 个名单。
+  Future<List<SourcePlaylist>> artists({int limit = 80}) async {
+    final r = await _api.singerList();
+    if (r.singers.isNotEmpty) {
+      return [
+        for (final s in r.singers.take(limit))
+          SourcePlaylist(id: 'mga:${s.mid}', name: s.name, coverId: s.avatar),
+      ];
+    }
     await _ensureArtistInfo();
     return [
       for (final name in _hotArtists.take(limit))
@@ -206,6 +218,62 @@ class QQSource implements MusicSource {
           coverId: _artistInfo[name]?.avatar,
         ),
     ];
+  }
+
+  /// 歌手分类：地区 / 性别 / 流派 / 字母（来自 get_singer_list 的 tags）。
+  /// 「全部 / 热门」不列进来，走页面上的「全部」→ [artists]。
+  Future<Map<String, List<String>>> artistCategoryGroups() async {
+    final r = await _api.singerList();
+    if (r.tags.isEmpty) return const {};
+    final groups = <String, List<String>>{};
+    final values = <String, ({int area, int sex, int genre, int index})>{};
+    void add(String group, String key, List<({int id, String name})> tags) {
+      final names = <String>[];
+      for (final t in tags) {
+        if (t.id == -100) continue;
+        var label = t.name;
+        // 不同组里可能有同名分类，加组名前缀区分
+        if (values.containsKey(label)) label = '$group·${t.name}';
+        values[label] = switch (key) {
+          'area' => (area: t.id, sex: -100, genre: -100, index: -100),
+          'sex' => (area: -100, sex: t.id, genre: -100, index: -100),
+          'genre' => (area: -100, sex: -100, genre: t.id, index: -100),
+          _ => (area: -100, sex: -100, genre: -100, index: t.id),
+        };
+        names.add(label);
+      }
+      if (names.isNotEmpty) groups[group] = names;
+    }
+
+    add('地区', 'area', r.tags['area'] ?? const []);
+    add('性别', 'sex', r.tags['sex'] ?? const []);
+    add('流派', 'genre', r.tags['genre'] ?? const []);
+    add('字母', 'index', r.tags['index'] ?? const []);
+    _artistTagValues = values;
+    return groups;
+  }
+
+  /// 按分类拉歌手。一页 80 个，这里拉两页（160）——一个分类里人很多，一页太少。
+  Future<List<SourcePlaylist>> artistsByCategory(String cat) async {
+    if (_artistTagValues == null) await artistCategoryGroups();
+    final v = _artistTagValues?[cat];
+    if (v == null) return const [];
+    final out = <SourcePlaylist>[];
+    for (var page = 1; page <= 2; page++) {
+      final r = await _api.singerList(
+        area: v.area,
+        sex: v.sex,
+        genre: v.genre,
+        index: v.index,
+        page: page,
+      );
+      out.addAll([
+        for (final s in r.singers)
+          SourcePlaylist(id: 'mga:${s.mid}', name: s.name, coverId: s.avatar),
+      ]);
+      if (r.singers.length < 80) break;
+    }
+    return out;
   }
 
   /// 补全热门歌手的 mid / 头像，4 路并发。

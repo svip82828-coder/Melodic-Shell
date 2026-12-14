@@ -117,43 +117,129 @@ class MiguApiClient {
     }
   }
 
-  /// 官方排行榜目录（咪咕 App 排行榜首页）：全网热歌 / 抖音热歌 / 免费热歌 /
-  /// 收藏人气 / 会员臻爱 / 国风热歌 / 尖叫三榜，带封面。rankId 直接能给 [chart] 用。
+  /// 官方排行榜目录（咪咕 App 排行榜首页）。
+  ///
+  /// v2.0 目录（app.u.nf.migu.cn）比 v1.0 多 9 个榜（飙升 / 音乐风向 / 周杰伦 /
+  /// K歌 / 抒情 / 伤感 + 内地 / 港台 / 彩铃分贝），实测去重后 18 个；
+  /// v2 失败再退回 v1（9 个）。rankId 直接能给 [chart] 用。
   Future<List<({String id, String name, String? pic})>> rankCatalog() async {
+    const urls = [
+      'https://app.u.nf.migu.cn/bmw/rank/rank-index/v2.0',
+      'https://app.c.nf.migu.cn/bmw/rank/rank-index/v1.0',
+    ];
+    for (final url in urls) {
+      try {
+        final res = await _dio.get<dynamic>(
+          url,
+          options: Options(headers: _headers),
+        );
+        final json = _decode(res.data);
+        final out = <({String id, String name, String? pic})>[];
+        final seen = <String>{};
+        void walk(dynamic o) {
+          if (o is List) {
+            for (final e in o) {
+              walk(e);
+            }
+          } else if (o is Map) {
+            final id = '${o['rankId'] ?? ''}';
+            final name = '${o['rankName'] ?? ''}'.trim();
+            if (id.isNotEmpty && name.isNotEmpty && seen.add(id)) {
+              final img = '${o['imageUrl'] ?? ''}';
+              out.add((
+                id: id,
+                name: name,
+                pic: img.startsWith('http') ? img : null,
+              ));
+            }
+            for (final v in o.values) {
+              if (v is Map || v is List) walk(v);
+            }
+          }
+        }
+
+        if (json is Map) walk(json['data']);
+        if (out.isNotEmpty) return out;
+      } catch (e) {
+        debugPrint('[Migu] 榜单目录异常($url)：$e');
+      }
+    }
+    return const [];
+  }
+
+  /// 歌手目录的标签：华语 / 欧美 / 日韩 × 男 / 女 / 组合（9 组）。
+  /// 返回的 tab 形如 `huayu-nan`，拿去调 [singerIndexList]。
+  Future<List<({String group, String tab, String name})>>
+  singerIndexTabs() async {
     try {
       final res = await _dio.get<dynamic>(
-        'https://app.c.nf.migu.cn/bmw/rank/rank-index/v1.0',
+        'https://app.u.nf.migu.cn/MIGUM3.0/bmw/singer-index/tabs/v2.0',
         options: Options(headers: _headers),
       );
       final json = _decode(res.data);
-      final out = <({String id, String name, String? pic})>[];
-      final seen = <String>{};
-      void walk(dynamic o) {
-        if (o is List) {
-          for (final e in o) {
-            walk(e);
+      final data = json is Map ? json['data'] : null;
+      final contents = (data is Map && data['contents'] is List)
+          ? data['contents'] as List
+          : const [];
+      final out = <({String group, String tab, String name})>[];
+      var groupName = '';
+      var groupKey = '';
+      for (final g in contents) {
+        if (g is! Map) continue;
+        final items = g['contents'];
+        if (items is! List) continue;
+        if ('${g['view'] ?? ''}' == 'ZJ-Title') {
+          for (final it in items.whereType<Map>()) {
+            final k = '${it['txt2'] ?? ''}'.trim();
+            final n = '${it['txt'] ?? ''}'.trim();
+            if (k.isNotEmpty) {
+              groupKey = k;
+              groupName = n;
+            }
           }
-        } else if (o is Map) {
-          final id = '${o['rankId'] ?? ''}';
-          final name = '${o['rankName'] ?? ''}'.trim();
-          if (id.isNotEmpty && name.isNotEmpty && seen.add(id)) {
-            final img = '${o['imageUrl'] ?? ''}';
-            out.add((
-              id: id,
-              name: name,
-              pic: img.startsWith('http') ? img : null,
-            ));
-          }
-          for (final v in o.values) {
-            if (v is Map || v is List) walk(v);
+        } else {
+          for (final it in items.whereType<Map>()) {
+            final action = '${it['action'] ?? ''}'.trim();
+            final n = '${it['txt'] ?? ''}'.trim();
+            if (groupKey.isEmpty || action.isEmpty || n.isEmpty) continue;
+            out.add((group: groupName, tab: '$groupKey-$action', name: n));
           }
         }
       }
-
-      if (json is Map) walk(json['data']);
       return out;
     } catch (e) {
-      debugPrint('[Migu] 榜单目录异常：$e');
+      debugPrint('[Migu] 歌手标签异常：$e');
+      return const [];
+    }
+  }
+
+  /// 某个 tab 下的歌手（一次给全，华语男实测 1398 个）。
+  /// 每项：resId = 歌手 id、txt = 名字、img = 头像。
+  Future<List<({String id, String name, String? pic})>> singerIndexList(
+    String tab,
+  ) async {
+    try {
+      final res = await _dio.get<dynamic>(
+        'https://app.u.nf.migu.cn/MIGUM3.0/bmw/singer-index/list/v1.0',
+        queryParameters: {'tab': tab, 'templateVersion': 3},
+        options: Options(headers: _headers),
+      );
+      final json = _decode(res.data);
+      final data = json is Map ? json['data'] : null;
+      final contents = (data is Map && data['contents'] is List)
+          ? data['contents'] as List
+          : const [];
+      final out = <({String id, String name, String? pic})>[];
+      for (final c in contents.whereType<Map>()) {
+        final id = '${c['resId'] ?? ''}'.trim();
+        final name = '${c['txt'] ?? ''}'.trim();
+        final img = '${c['img'] ?? ''}'.trim();
+        if (id.isEmpty || name.isEmpty) continue;
+        out.add((id: id, name: name, pic: img.startsWith('http') ? img : null));
+      }
+      return out;
+    } catch (e) {
+      debugPrint('[Migu] 歌手列表异常：$e');
       return const [];
     }
   }

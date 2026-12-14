@@ -292,6 +292,98 @@ class QQApiClient {
     }
   }
 
+  /// QQ 歌手目录（匿名、分页 80 条/页）。
+  ///
+  /// 走 `Music.SingerListServer/get_singer_list`（Rain120/qq-music-api 同款，
+  /// 2026-12-15 实测可用）。之前以为没有这个接口，歌手页只能写死 20 个名字。
+  /// 参数取值来自返回里的 `tags`：
+  /// - area: -100 全部 / 200 内地 / 2 港台 / 5 欧美 / 4 日本 / 3 韩国 / 6 其他
+  /// - sex: -100 全部 / 0 男 / 1 女 / 2 组合
+  /// - genre: -100 全部 / 1..25
+  /// - index: -100 热门 / 1..26 A-Z / 27 #
+  Future<
+    ({
+      List<({String mid, String name, String? avatar})> singers,
+      int total,
+      Map<String, List<({int id, String name})>> tags,
+    })
+  >
+  singerList({
+    int area = -100,
+    int sex = -100,
+    int genre = -100,
+    int index = -100,
+    int page = 1,
+  }) async {
+    ({
+      List<({String mid, String name, String? avatar})> singers,
+      int total,
+      Map<String, List<({int id, String name})>> tags,
+    })
+    empty() => (singers: const [], total: 0, tags: const {});
+
+    try {
+      final json = await _musicuCall({
+        'comm': {'ct': 24, 'cv': 0},
+        'singerList': {
+          'module': 'Music.SingerListServer',
+          'method': 'get_singer_list',
+          'param': {
+            'area': area,
+            'sex': sex,
+            'genre': genre,
+            'index': index,
+            'sin': (page - 1) * 80,
+            'cur_page': page,
+          },
+        },
+      });
+      final data = _at(json, ['singerList', 'data']);
+      if (data is! Map) {
+        return empty();
+      }
+      final singers = <({String mid, String name, String? avatar})>[];
+      for (final raw
+          in (data['singerlist'] as List?)?.whereType<Map>() ?? const <Map>[]) {
+        final mid = '${raw['singer_mid'] ?? ''}'.trim();
+        final name = '${raw['singer_name'] ?? ''}'.trim();
+        if (mid.isEmpty || name.isEmpty) continue;
+        singers.add((
+          mid: mid,
+          name: name,
+          avatar: _normalizeImage(raw['singer_pic']),
+        ));
+      }
+      final total = data['total'] is num
+          ? (data['total'] as num).toInt()
+          : singers.length;
+      final tags = <String, List<({int id, String name})>>{};
+      final rawTags = data['tags'];
+      if (rawTags is Map) {
+        for (final e in rawTags.entries) {
+          final list = e.value;
+          if (list is! List) continue;
+          final out = <({int id, String name})>[];
+          for (final t in list.whereType<Map>()) {
+            final id = t['id'];
+            final name = '${t['name'] ?? ''}'.trim();
+            if (id is num && name.isNotEmpty) {
+              out.add((id: id.toInt(), name: name));
+            }
+          }
+          if (out.isNotEmpty) tags['${e.key}'] = out;
+        }
+      }
+      return (singers: singers, total: total, tags: tags);
+    } on QQApiException catch (e) {
+      debugPrint('[QQ] 歌手目录失败：${e.message}');
+      return empty();
+    } catch (e) {
+      debugPrint('[QQ] 歌手目录异常：$e');
+      return empty();
+    }
+  }
+
   /// 歌手详情 + 热门歌曲。
   ///
   /// param 是 `singermid`（全小写）——实测 `singerMid` 会回 code=400 空数据。
