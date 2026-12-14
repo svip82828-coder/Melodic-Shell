@@ -2,8 +2,6 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/services/db/dao/download_dao.dart';
 import '../../app/services/download/download_service.dart';
@@ -125,14 +123,13 @@ class _DownloadsPageState extends State<DownloadsPage> {
     );
   }
 
-  /// 「下载目录」：显示在哪儿找，可复制完整路径。
+  /// 「下载目录」：告诉用户在哪儿找。
   ///
-  /// iOS 的路径是 `/var/mobile/Containers/.../Documents/downloads`，看着像沙盒
-  /// 其实配合 Info.plist 的 UIFileSharingEnabled + LSSupportsOpeningDocumentsInPlace
-  /// 已在「文件」App 里暴露，所以给的是导航指引而不是那串没法点的路径；iOS 也
-  /// 没法用 url_launcher 打开目录，那个按钮只在安卓给。
+  /// iOS 给「文件」App 的走法；安卓只给相对的 `Music/Melodic`（不写
+  /// `/storage/emulated/0/...` 那串，用户看不懂也用不上）+ 一句指引。
+  /// 2026-12-15 用户要求：去掉「用文件管理器打开」（各厂商打不开）和「复制路径」，
+  /// 只留「关闭」。
   Future<void> _showFolder() async {
-    final path = await DownloadService.instance.downloadsDirPath();
     if (!mounted) return;
     final isIOS = Platform.isIOS;
     await showDialog<void>(
@@ -143,51 +140,19 @@ class _DownloadsPageState extends State<DownloadsPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // iOS 只给「文件」App 里的走法：装完后文件 App 里出现的文件夹叫
-            // Melodic（不是飞牛音乐），那串 /var/mobile/... 沙盒路径用户用不上，
-            // 不显示也不给复制。
             if (isIOS)
               const Text(
                 '文件App → Melodic → downloads',
                 style: TextStyle(fontSize: 14, height: 1.6),
               )
             else
-              SelectableText(
-                path,
-                style: const TextStyle(fontSize: 12, height: 1.5),
+              const Text(
+                '文件管理App → Music → Melodic',
+                style: TextStyle(fontSize: 14, height: 1.6),
               ),
           ],
         ),
         actions: [
-          if (!isIOS)
-            TextButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: path));
-                Navigator.pop(ctx);
-                AppToast.show(context, '路径已复制');
-              },
-              child: const Text('复制路径'),
-            ),
-          if (!isIOS)
-            TextButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                try {
-                  final ok = await launchUrl(
-                    Uri.directory(path),
-                    mode: LaunchMode.externalApplication,
-                  );
-                  if (!ok && mounted) {
-                    AppToast.show(context, '打不开，请到文件管理器手动进入该路径');
-                  }
-                } catch (_) {
-                  if (mounted) {
-                    AppToast.show(context, '打不开，请到文件管理器手动进入该路径');
-                  }
-                }
-              },
-              child: const Text('用文件管理器打开'),
-            ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('关闭'),

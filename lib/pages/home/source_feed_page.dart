@@ -281,39 +281,40 @@ class _SourceFeedPageState extends State<SourceFeedPage> {
         final song = _songs[index];
         return RepaintBoundary(
           child: AppContentRow(
-          isLast: index == _songs.length - 1,
-          horizontalInset: 10,
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-            leading: ArtworkWidget(song: song, size: 48, borderRadius: 8),
-            title: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    song.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+            isLast: index == _songs.length - 1,
+            horizontalInset: 10,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: ArtworkWidget(song: song, size: 48, borderRadius: 8),
+              title: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                if (song.isVip) const VipBadge(),
-              ],
-            ),
-            subtitle: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    song.artistDisplayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  if (song.isVip) const VipBadge(),
+                ],
+              ),
+              subtitle: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      song.artistDisplayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                if (_isFavoritesView) _originTag(song),
-              ],
+                  if (_isFavoritesView) _originTag(song),
+                ],
+              ),
+              trailing: SongDownloadProgress(songId: song.id),
+              onTap: () => _play(index),
+              onLongPress: () => _showSongDetail(song),
             ),
-            onTap: () => _play(index),
-            onLongPress: () => _showSongDetail(song),
           ),
-        ),
         );
       },
     );

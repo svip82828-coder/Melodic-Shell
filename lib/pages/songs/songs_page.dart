@@ -10,6 +10,7 @@ import 'package:signals_flutter/signals_flutter.dart' hide computed;
 import '../../app/router/app_page_route.dart';
 import '../../app/services/feiniu/api_client.dart';
 import '../../app/services/feiniu/track_service.dart';
+import '../../app/services/download/download_service.dart';
 import '../../app/services/player_service.dart';
 import '../../app/services/source/music_source.dart';
 import '../../app/services/source/music_source_registry.dart';
@@ -32,18 +33,18 @@ class SongsPage extends StatefulWidget {
   final String? initialSortKey;
   final bool? initialAscending;
 
-  const SongsPage({
-    super.key,
-    this.initialSortKey,
-    this.initialAscending,
-  });
+  const SongsPage({super.key, this.initialSortKey, this.initialAscending});
 
   @override
   State<SongsPage> createState() => _SongsPageState();
 }
 
 class _SongsPageState extends State<SongsPage>
-    with SignalsMixin, DeferredPageInitMixin, SongMultiSelectMixin, PrimaryTabRefreshMixin {
+    with
+        SignalsMixin,
+        DeferredPageInitMixin,
+        SongMultiSelectMixin,
+        PrimaryTabRefreshMixin {
   static const String _prefsSortKey = 'songs_sort_key';
   static const String _prefsSortAsc = 'songs_sort_asc';
   static const double _itemExtent = 64;
@@ -196,25 +197,37 @@ class _SongsPageState extends State<SongsPage>
         final isRemote = song.coverId!.startsWith('http');
         final url = isRemote
             ? song.coverId!
-            : api.coverUrl(song.coverId!, size: FeiNiuApiClient.coverRequestSize, updatedAt: song.updatedAt);
-        unawaited(precacheImage(
-          CachedNetworkImageProvider(url, headers: isRemote ? null : headers),
-          context,
-        ).then((_) => loaded++).catchError((e) {
-          debugPrint('[SongsPage] cover precache failed song=${song.title} coverId=${song.coverId}: $e');
-          return 0; // 预缓存失败静默，不阻断后续封面
-        }));
+            : api.coverUrl(
+                song.coverId!,
+                size: FeiNiuApiClient.coverRequestSize,
+                updatedAt: song.updatedAt,
+              );
+        unawaited(
+          precacheImage(
+            CachedNetworkImageProvider(url, headers: isRemote ? null : headers),
+            context,
+          ).then((_) => loaded++).catchError((e) {
+            debugPrint(
+              '[SongsPage] cover precache failed song=${song.title} coverId=${song.coverId}: $e',
+            );
+            return 0; // 预缓存失败静默，不阻断后续封面
+          }),
+        );
       } else {
         skipped++;
       }
     }
     if (loaded > 0 || skipped > 0) {
-      debugPrint('[SongsPage] preloadCovers count=${songs.length} loaded=$loaded skipped=$skipped');
+      debugPrint(
+        '[SongsPage] preloadCovers count=${songs.length} loaded=$loaded skipped=$skipped',
+      );
     }
   }
 
   Future<void> _loadSongs({bool forceRefresh = false}) async {
-    debugPrint('[SongsPage] _loadSongs forceRefresh=$forceRefresh sort=${_apiSortParam()}');
+    debugPrint(
+      '[SongsPage] _loadSongs forceRefresh=$forceRefresh sort=${_apiSortParam()}',
+    );
     _currentPage = 1;
     _hasMoreSongs = true;
 
@@ -233,17 +246,17 @@ class _SongsPageState extends State<SongsPage>
           size: _pageSize,
           sort: sort,
         );
-        debugPrint('[SongsPage] fetch ok total=${pageData.total} items=${pageData.list.length}');
-        final songs = pageData.list
-            .map((t) {
-              try {
-                return _trackService.trackToSongEntity(t.toJson());
-              } catch (e) {
-                debugPrint('[SongsPage] trackToSongEntity error: $e');
-                rethrow;
-              }
-            })
-            .toList();
+        debugPrint(
+          '[SongsPage] fetch ok total=${pageData.total} items=${pageData.list.length}',
+        );
+        final songs = pageData.list.map((t) {
+          try {
+            return _trackService.trackToSongEntity(t.toJson());
+          } catch (e) {
+            debugPrint('[SongsPage] trackToSongEntity error: $e');
+            rethrow;
+          }
+        }).toList();
         _totalSongs = pageData.total;
         _hasMoreSongs = _totalSongs > 0
             ? songs.length < _totalSongs
@@ -314,7 +327,9 @@ class _SongsPageState extends State<SongsPage>
         },
         toJson: (data) {
           final json = jsonEncode(data.map((s) => s.toMap()).toList());
-          debugPrint('[SongsPage] toJson items=${data.length} size=${json.length}B');
+          debugPrint(
+            '[SongsPage] toJson items=${data.length} size=${json.length}B',
+          );
           return json;
         },
         fetchCallback: onData,
@@ -322,7 +337,9 @@ class _SongsPageState extends State<SongsPage>
 
       if (cached != null) {
         // 缓存命中 → 全屏转圈消失，右上角转圈保持直到后台刷新结束
-        debugPrint('[SongsPage] cache hit, songs=${cached.length}, background refresh started');
+        debugPrint(
+          '[SongsPage] cache hit, songs=${cached.length}, background refresh started',
+        );
         if (mounted) {
           _songs.value = cached;
           _isLoading.value = false;
@@ -468,15 +485,9 @@ class _SongsPageState extends State<SongsPage>
   /// 打开文件夹视图（服务端增强）。未开启时引导到设置页。
   void _openFolders() {
     if (LyricCompanionSettings.enabled.value) {
-      Navigator.of(context).push(
-        buildAppPageRoute((_) => const FoldersPage()),
-      );
+      Navigator.of(context).push(buildAppPageRoute((_) => const FoldersPage()));
     } else {
-      AppToast.show(
-        context,
-        '请先在设置 → 元数据管理开启「服务端增强」',
-        type: ToastType.error,
-      );
+      AppToast.show(context, '请先在设置 → 元数据管理开启「服务端增强」', type: ToastType.error);
     }
   }
 
@@ -574,7 +585,11 @@ class _SongsPageState extends State<SongsPage>
         return SortSheet(
           title: '歌曲排序',
           options: const [
-            SortOption(key: 'title', label: '歌曲名', icon: Icons.music_note_outlined),
+            SortOption(
+              key: 'title',
+              label: '歌曲名',
+              icon: Icons.music_note_outlined,
+            ),
             SortOption(key: 'duration', label: '创建时间', icon: Icons.access_time),
           ],
           currentKey: _sortKey.value,
@@ -609,14 +624,15 @@ class _SongsPageState extends State<SongsPage>
             leading: useBottomNavigation || AppLayoutSettings.tvMode.value
                 ? null
                 : (isMultiSelecting
-                    ? IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: exitMultiSelect,
-                      )
-                    : IconButton(
-                        icon: const Icon(Icons.menu_rounded),
-                        onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                      )),
+                      ? IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: exitMultiSelect,
+                        )
+                      : IconButton(
+                          icon: const Icon(Icons.menu_rounded),
+                          onPressed: () =>
+                              _scaffoldKey.currentState?.openDrawer(),
+                        )),
             actions: isMultiSelecting
                 ? [
                     SelectAllButton(
@@ -743,7 +759,8 @@ class _SongsPageState extends State<SongsPage>
                       child: ListView.builder(
                         controller: _listController,
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
-                        itemCount: songs.length + (_isLoadingMore.value ? 1 : 0),
+                        itemCount:
+                            songs.length + (_isLoadingMore.value ? 1 : 0),
                         // itemExtent 是固定行高（长列表滚动性能的关键）。套框会
                         // 给每行加上额外高度，不把它算进来行会互相重叠。
                         itemExtent:
@@ -768,7 +785,8 @@ class _SongsPageState extends State<SongsPage>
                                   width: 20,
                                   height: 20,
                                   child: CircularProgressIndicator(
-                                      strokeWidth: 2),
+                                    strokeWidth: 2,
+                                  ),
                                 ),
                               ),
                             );
@@ -780,27 +798,33 @@ class _SongsPageState extends State<SongsPage>
                               isCurrent && _player.isPlaying.value;
                           final selected = isSongSelected(song.id);
 
-                          return AppContentRow(
-                            isLast: index == songs.length - 1,
-                            // _SongListTile 只有纵向 padding，卡片模式下不留
-                            // 横向内缩的话封面会贴到描边上。
-                            horizontalInset: 10,
-                            child: _SongListTile(
-                              song: song,
-                              isCurrent: isCurrent,
-                              isPlaying: isPlaying,
-                              multiSelect: isMultiSelecting,
-                              selected: selected,
-                              onTap: () => isMultiSelecting
-                                  ? toggleSongSelection(song.id)
-                                  : _playSong(index),
-                              onLongPress: isMultiSelecting
-                                  ? null
-                                  : () => _showSongDetail(song),
-                              onMore: isMultiSelecting
-                                  ? null
-                                  : () => _showSongDetail(song),
-                            ),
+                          return ValueListenableBuilder<Map<String, double>>(
+                            valueListenable: DownloadService.instance.progress,
+                            builder: (context, progress, _) {
+                              return AppContentRow(
+                                isLast: index == songs.length - 1,
+                                // _SongListTile 只有纵向 padding，卡片模式下不留
+                                // 横向内缩的话封面会贴到描边上。
+                                horizontalInset: 10,
+                                child: _SongListTile(
+                                  song: song,
+                                  isCurrent: isCurrent,
+                                  isPlaying: isPlaying,
+                                  multiSelect: isMultiSelecting,
+                                  selected: selected,
+                                  downloadProgress: progress[song.id],
+                                  onTap: () => isMultiSelecting
+                                      ? toggleSongSelection(song.id)
+                                      : _playSong(index),
+                                  onLongPress: isMultiSelecting
+                                      ? null
+                                      : () => _showSongDetail(song),
+                                  onMore: isMultiSelecting
+                                      ? null
+                                      : () => _showSongDetail(song),
+                                ),
+                              );
+                            },
                           );
                         },
                       ),
@@ -829,10 +853,8 @@ class _SongsPageState extends State<SongsPage>
           if (artistGuid != null) {
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => ArtistDetailPage(
-                  artistName: name,
-                  artistGuid: artistGuid,
-                ),
+                builder: (_) =>
+                    ArtistDetailPage(artistName: name, artistGuid: artistGuid),
               ),
             );
           }
@@ -842,10 +864,8 @@ class _SongsPageState extends State<SongsPage>
           if (guid != null) {
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => AlbumDetailPage(
-                  albumName: name,
-                  albumGuid: guid,
-                ),
+                builder: (_) =>
+                    AlbumDetailPage(albumName: name, albumGuid: guid),
               ),
             );
           }
@@ -865,6 +885,9 @@ class _SongListTile extends StatelessWidget {
   final VoidCallback? onLongPress;
   final VoidCallback? onMore;
 
+  /// 正在下载时的进度（0..1；-1 = 总大小未知，转圈）。null = 没在下载。
+  final double? downloadProgress;
+
   const _SongListTile({
     required this.song,
     required this.isCurrent,
@@ -874,16 +897,13 @@ class _SongListTile extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     this.onMore,
+    this.downloadProgress,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final leading = ArtworkWidget(
-      song: song,
-      size: 48,
-      borderRadius: 8,
-    );
+    final leading = ArtworkWidget(song: song, size: 48, borderRadius: 8);
     return InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -950,16 +970,40 @@ class _SongListTile extends StatelessWidget {
               ),
             // 竖三点：和播放页、搜索页同一个长按面板的入口。多选时不显示，
             // 那行已经够挤，而且选中的时候点开面板也没意义。
+            // 正在下载：在行尾（三点前）挂个小圆圈，有进度走进度、没进度转圈。
+            if (!multiSelect && downloadProgress != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 2, right: 2),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    value: (downloadProgress! >= 0 && downloadProgress! <= 1)
+                        ? downloadProgress
+                        : null,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
             if (!multiSelect)
               IconButton(
                 tooltip: '更多',
-                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                visualDensity: const VisualDensity(
+                  horizontal: -4,
+                  vertical: -4,
+                ),
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
                 icon: Icon(
                   Icons.more_vert_rounded,
                   size: 20,
-                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                  color: theme.colorScheme.onSurfaceVariant.withValues(
+                    alpha: 0.6,
+                  ),
                 ),
                 onPressed: onMore,
               ),

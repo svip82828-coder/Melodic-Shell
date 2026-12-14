@@ -113,7 +113,11 @@ class _PlaylistsPageState extends State<PlaylistsPage>
     final headers = FeiNiuApiClient.imageAuthHeaders();
     for (final p in items.take(count)) {
       if (p.coverId != null && p.coverId!.isNotEmpty) {
-        final url = api.coverUrl(p.coverId!, size: FeiNiuApiClient.coverRequestSize, updatedAt: p.updatedAt);
+        final url = api.coverUrl(
+          p.coverId!,
+          size: FeiNiuApiClient.coverRequestSize,
+          updatedAt: p.updatedAt,
+        );
         unawaited(
           precacheImage(
             CachedNetworkImageProvider(url, headers: headers),
@@ -567,49 +571,49 @@ class _PlaylistsPageState extends State<PlaylistsPage>
                     child: SizedBox(
                       width: double.infinity,
                       child: SegmentedButton<int>(
-                    // TV 大屏给更多列选项（4/5/6），手机/平板保持 2/3/4。
-                    segments: AppLayoutSettings.tvMode.value
-                        ? const [
-                            ButtonSegment(
-                              value: 4,
-                              label: Text('四列'),
-                              icon: Icon(Icons.grid_view_rounded),
-                            ),
-                            ButtonSegment(
-                              value: 5,
-                              label: Text('五列'),
-                              icon: Icon(Icons.grid_view_rounded),
-                            ),
-                            ButtonSegment(
-                              value: 6,
-                              label: Text('六列'),
-                              icon: Icon(Icons.grid_view_rounded),
-                            ),
-                          ]
-                        : const [
-                            ButtonSegment(
-                              value: 2,
-                              label: Text('二列'),
-                              icon: Icon(Icons.grid_view_rounded),
-                            ),
-                            ButtonSegment(
-                              value: 3,
-                              label: Text('三列'),
-                              icon: Icon(Icons.grid_view_rounded),
-                            ),
-                            ButtonSegment(
-                              value: 4,
-                              label: Text('四列'),
-                              icon: Icon(Icons.grid_view_rounded),
-                            ),
-                          ],
-                    selected: {_gridColumns.value},
-                    onSelectionChanged: (selection) {
-                      final v = selection.first;
-                      _gridColumns.value = v;
-                      _savePrefs();
-                    },
-                    showSelectedIcon: false,
+                        // TV 大屏给更多列选项（4/5/6），手机/平板保持 2/3/4。
+                        segments: AppLayoutSettings.tvMode.value
+                            ? const [
+                                ButtonSegment(
+                                  value: 4,
+                                  label: Text('四列'),
+                                  icon: Icon(Icons.grid_view_rounded),
+                                ),
+                                ButtonSegment(
+                                  value: 5,
+                                  label: Text('五列'),
+                                  icon: Icon(Icons.grid_view_rounded),
+                                ),
+                                ButtonSegment(
+                                  value: 6,
+                                  label: Text('六列'),
+                                  icon: Icon(Icons.grid_view_rounded),
+                                ),
+                              ]
+                            : const [
+                                ButtonSegment(
+                                  value: 2,
+                                  label: Text('二列'),
+                                  icon: Icon(Icons.grid_view_rounded),
+                                ),
+                                ButtonSegment(
+                                  value: 3,
+                                  label: Text('三列'),
+                                  icon: Icon(Icons.grid_view_rounded),
+                                ),
+                                ButtonSegment(
+                                  value: 4,
+                                  label: Text('四列'),
+                                  icon: Icon(Icons.grid_view_rounded),
+                                ),
+                              ],
+                        selected: {_gridColumns.value},
+                        onSelectionChanged: (selection) {
+                          final v = selection.first;
+                          _gridColumns.value = v;
+                          _savePrefs();
+                        },
+                        showSelectedIcon: false,
                       ),
                     ),
                   ),
@@ -1521,7 +1525,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
           title: song.title,
           subtitle: song.artistDisplayName,
           titleColor: titleColor,
-          trailing: null,
+          trailing: SongDownloadProgress(songId: song.id),
           onTap: () async {
             if (_multiSelect.value) {
               final next = _selectedIds.value.toSet();
@@ -1778,8 +1782,10 @@ class _SlideRevealActionState extends State<_SlideRevealAction>
                             SizedBox(height: 2),
                             Text(
                               '删除',
-                              style:
-                                  TextStyle(color: Colors.white, fontSize: 12),
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
                             ),
                           ],
                         ),
@@ -2053,7 +2059,9 @@ Future<bool> showAddToPlaylistDialog(
                                   )
                                 : Icon(
                                     Icons.queue_music,
-                                    color: Theme.of(context).colorScheme.primary,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
                                   ),
                             title: playlist.name,
                             subtitle: playlist.trackCount > 0

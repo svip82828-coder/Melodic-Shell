@@ -226,12 +226,11 @@ class _ArtistDetailPageState extends State<ArtistDetailPage>
           final albumName = s.albumDisplayName;
           albumMap.putIfAbsent(albumName, () => []).add(s);
         }
-        final albumGroups = albumMap.entries
-            .map((e) => _AlbumGroup(name: e.key, songs: e.value))
-            .toList()
-          ..sort(
-            (a, b) => pinyinKey(a.name).compareTo(pinyinKey(b.name)),
-          );
+        final albumGroups =
+            albumMap.entries
+                .map((e) => _AlbumGroup(name: e.key, songs: e.value))
+                .toList()
+              ..sort((a, b) => pinyinKey(a.name).compareTo(pinyinKey(b.name)));
 
         _songs.value = songs;
         _albumNames.value = albumMap.keys.toSet();
@@ -281,7 +280,10 @@ class _ArtistDetailPageState extends State<ArtistDetailPage>
                     totalCount: multiSelectSongs.length,
                     onTap: toggleSelectAll,
                   ),
-                  MultiSelectToggleButton(enabled: true, onTap: exitMultiSelect),
+                  MultiSelectToggleButton(
+                    enabled: true,
+                    onTap: exitMultiSelect,
+                  ),
                 ]
               : [
                   if (widget.artistGuid != null)
@@ -295,8 +297,9 @@ class _ArtistDetailPageState extends State<ArtistDetailPage>
                             Icons.edit_outlined,
                             color: available
                                 ? null
-                                : theme.colorScheme.onSurfaceVariant
-                                    .withValues(alpha: 0.4),
+                                : theme.colorScheme.onSurfaceVariant.withValues(
+                                    alpha: 0.4,
+                                  ),
                           ),
                           onPressed: available ? _openEdit : null,
                         );
@@ -322,276 +325,297 @@ class _ArtistDetailPageState extends State<ArtistDetailPage>
               children: [
                 Expanded(
                   child: ListView(
-              padding: const EdgeInsets.only(top: 0, bottom: 160),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    padding: const EdgeInsets.only(top: 0, bottom: 160),
                     children: [
-                      if (representative != null)
-                        _ArtistHeaderAvatar(
-                          coverId: _artistCoverIdFor(songs, widget.artistGuid),
-                          name: _artistName,
-                          size: 110,
-                          fallback: representative,
-                        )
-                      else
-                        CircleAvatar(
-                          radius: 55,
-                          child: Text(
-                            _artistName.isEmpty
-                                ? '?'
-                                : _artistName.substring(0, 1),
-                            style: const TextStyle(fontSize: 36),
-                          ),
-                        ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              _artistName,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
+                            if (representative != null)
+                              _ArtistHeaderAvatar(
+                                coverId: _artistCoverIdFor(
+                                  songs,
+                                  widget.artistGuid,
+                                ),
+                                name: _artistName,
+                                size: 110,
+                                fallback: representative,
+                              )
+                            else
+                              CircleAvatar(
+                                radius: 55,
+                                child: Text(
+                                  _artistName.isEmpty
+                                      ? '?'
+                                      : _artistName.substring(0, 1),
+                                  style: const TextStyle(fontSize: 36),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '专辑：${albumNames.length}  歌曲：${songs.length}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: theme.textTheme.bodySmall?.color
-                                    ?.withValues(alpha: 0.7),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _artistName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    '专辑：${albumNames.length}  歌曲：${songs.length}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: theme.textTheme.bodySmall?.color
+                                          ?.withValues(alpha: 0.7),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 0.5,
-                  indent: 16,
-                  endIndent: 16,
-                  color: Colors.grey.withValues(alpha: 0.2),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
-                  child: Row(
-                    children: [
-                      Text(
-                        '歌曲',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: 16,
+                        endIndent: 16,
+                        color: Colors.grey.withValues(alpha: 0.2),
                       ),
-                      const Spacer(),
-                      IconButton(
-                        icon: const Icon(Icons.shuffle),
-                        tooltip: '随机播放',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: songs.isEmpty
-                            ? null
-                            : () async {
-                                // 按队列上限拉满再随机
-                                final full = await _fetchFilledSongs();
-                                final shuffled = List<SongEntity>.from(full)
-                                  ..shuffle();
-                                await player.playQueue(shuffled, 0);
-                              },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.play_arrow),
-                        tooltip: '顺序播放',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: songs.isEmpty
-                            ? null
-                            : () async {
-                                final full = await _fetchFilledSongs();
-                                await player.playQueue(full, 0);
-                              },
-                      ),
-                    ],
-                  ),
-                ),
-                ...songs.asMap().entries.map((entry) {
-                  final index = entry.key;
-                  final song = entry.value;
-                  return ValueListenableBuilder<SongEntity?>(
-                    valueListenable: player.currentSong,
-                    builder: (context, current, _) {
-                      final isPlaying = current?.id == song.id;
-                      final titleColor = isPlaying
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurface;
-                      final subtitleColor = isPlaying
-                          ? theme.colorScheme.primary
-                          : (isDark
-                                ? Colors.white70
-                                : const Color.fromARGB(255, 100, 100, 100));
-                      final selected = isSongSelected(song.id);
-                      return AppListTile(
-                        leading: isMultiSelecting
-                            ? Icon(
-                                selected
-                                    ? Icons.check_circle
-                                    : Icons.circle_outlined,
-                                size: 20,
-                                color: selected
-                                    ? theme.colorScheme.primary
-                                    : theme.disabledColor,
-                              )
-                            : ArtworkWidget(
-                                song: song,
-                                size: 44,
-                                borderRadius: 8,
-                                placeholder: Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: theme.cardColor,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    song.title.isEmpty
-                                        ? '?'
-                                        : song.title.substring(0, 1).toUpperCase(),
-                                    style: TextStyle(
-                                      color: theme.colorScheme.primary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+                        child: Row(
+                          children: [
+                            Text(
+                              '歌曲',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
                               ),
-                        title: song.title,
-                        subtitle: song.albumDisplayName,
-                        titleColor: titleColor,
-                        subtitleColor: subtitleColor,
-                        contentPadding: const EdgeInsets.only(
-                          left: 16,
-                          right: 16,
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              icon: const Icon(Icons.shuffle),
+                              tooltip: '随机播放',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: songs.isEmpty
+                                  ? null
+                                  : () async {
+                                      // 按队列上限拉满再随机
+                                      final full = await _fetchFilledSongs();
+                                      final shuffled = List<SongEntity>.from(
+                                        full,
+                                      )..shuffle();
+                                      await player.playQueue(shuffled, 0);
+                                    },
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.play_arrow),
+                              tooltip: '顺序播放',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: songs.isEmpty
+                                  ? null
+                                  : () async {
+                                      final full = await _fetchFilledSongs();
+                                      await player.playQueue(full, 0);
+                                    },
+                            ),
+                          ],
                         ),
-                        onTap: () async {
-                          if (isMultiSelecting) {
-                            toggleSongSelection(song.id);
-                            return;
-                          }
-                          await player.playQueueFilledToLimit(
-                            songs,
-                            index,
-                            fetchMore: _fetchDetailPage,
-                          );
-                        },
-                        onLongPress: isMultiSelecting
-                            ? null
-                            : () {
-                                showModalBottomSheet(
-                            context: context,
-                            backgroundColor: Colors.transparent,
-                            isScrollControlled: true,
-                            builder: (_) => SongDetailSheet(
-                              song: song,
-                              onOpenArtist: (artistName) {
+                      ),
+                      ...songs.asMap().entries.map((entry) {
+                        final index = entry.key;
+                        final song = entry.value;
+                        return ValueListenableBuilder<SongEntity?>(
+                          valueListenable: player.currentSong,
+                          builder: (context, current, _) {
+                            final isPlaying = current?.id == song.id;
+                            final titleColor = isPlaying
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurface;
+                            final subtitleColor = isPlaying
+                                ? theme.colorScheme.primary
+                                : (isDark
+                                      ? Colors.white70
+                                      : const Color.fromARGB(
+                                          255,
+                                          100,
+                                          100,
+                                          100,
+                                        ));
+                            final selected = isSongSelected(song.id);
+                            return AppListTile(
+                              leading: isMultiSelecting
+                                  ? Icon(
+                                      selected
+                                          ? Icons.check_circle
+                                          : Icons.circle_outlined,
+                                      size: 20,
+                                      color: selected
+                                          ? theme.colorScheme.primary
+                                          : theme.disabledColor,
+                                    )
+                                  : ArtworkWidget(
+                                      song: song,
+                                      size: 44,
+                                      borderRadius: 8,
+                                      placeholder: Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          color: theme.cardColor,
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          song.title.isEmpty
+                                              ? '?'
+                                              : song.title
+                                                    .substring(0, 1)
+                                                    .toUpperCase(),
+                                          style: TextStyle(
+                                            color: theme.colorScheme.primary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                              title: song.title,
+                              subtitle: song.albumDisplayName,
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              trailing: SongDownloadProgress(songId: song.id),
+                              contentPadding: const EdgeInsets.only(
+                                left: 16,
+                                right: 16,
+                              ),
+                              onTap: () async {
+                                if (isMultiSelecting) {
+                                  toggleSongSelection(song.id);
+                                  return;
+                                }
+                                await player.playQueueFilledToLimit(
+                                  songs,
+                                  index,
+                                  fetchMore: _fetchDetailPage,
+                                );
+                              },
+                              onLongPress: isMultiSelecting
+                                  ? null
+                                  : () {
+                                      showModalBottomSheet(
+                                        context: context,
+                                        backgroundColor: Colors.transparent,
+                                        isScrollControlled: true,
+                                        builder: (_) => SongDetailSheet(
+                                          song: song,
+                                          onOpenArtist: (artistName) {
+                                            Navigator.of(context).push(
+                                              buildAppPageRoute(
+                                                (_) => ArtistDetailPage(
+                                                  artistName: artistName,
+                                                  artistGuid:
+                                                      song.firstArtistGuid,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          onOpenAlbum: (albumName) {
+                                            Navigator.of(context).push(
+                                              buildAppPageRoute(
+                                                (_) => AlbumDetailPage(
+                                                  albumName: albumName,
+                                                  albumGuid: song.albumGuid,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      );
+                                    },
+                            );
+                          },
+                        );
+                      }),
+                      if (albums.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Divider(
+                          height: 1,
+                          thickness: 0.5,
+                          indent: 16,
+                          endIndent: 16,
+                          color: Colors.grey.withValues(alpha: 0.2),
+                        ),
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                          ),
+                          title: Text(
+                            '专辑',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          trailing: Icon(
+                            _albumsExpanded.value
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                          ),
+                          onTap: () {
+                            _albumsExpanded.value = !_albumsExpanded.value;
+                          },
+                        ),
+                        if (_albumsExpanded.value)
+                          ...albums.map((album) {
+                            final rep = album.songs.isNotEmpty
+                                ? album.songs.first
+                                : representative;
+                            return ListTile(
+                              leading: rep == null
+                                  ? const SizedBox(width: 44, height: 44)
+                                  : ArtworkWidget(
+                                      song: rep,
+                                      size: 44,
+                                      borderRadius: 10,
+                                      placeholder: Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          color: theme.cardColor,
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                              title: Text(
+                                album.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text('${album.songs.length} 首'),
+                              onTap: () {
                                 Navigator.of(context).push(
                                   buildAppPageRoute(
-                                    (_) => ArtistDetailPage(
-                                      artistName: artistName,
-                                      artistGuid: song.firstArtistGuid,
+                                    (_) => AlbumDetailPage(
+                                      albumName: album.name,
+                                      albumGuid: rep?.albumGuid,
                                     ),
                                   ),
                                 );
                               },
-                              onOpenAlbum: (albumName) {
-                                Navigator.of(context).push(
-                                  buildAppPageRoute(
-                                    (_) =>
-                                        AlbumDetailPage(albumName: albumName, albumGuid: song.albumGuid),
-                                  ),
-                                );
-                              },
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  );
-                }),
-                if (albums.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Divider(
-                    height: 1,
-                    thickness: 0.5,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Colors.grey.withValues(alpha: 0.2),
-                  ),
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                    title: Text(
-                      '专辑',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    trailing: Icon(
-                      _albumsExpanded.value
-                          ? Icons.expand_less
-                          : Icons.expand_more,
-                    ),
-                    onTap: () {
-                      _albumsExpanded.value = !_albumsExpanded.value;
-                    },
-                  ),
-                  if (_albumsExpanded.value)
-                    ...albums.map((album) {
-                      final rep = album.songs.isNotEmpty
-                          ? album.songs.first
-                          : representative;
-                      return ListTile(
-                        leading: rep == null
-                            ? const SizedBox(width: 44, height: 44)
-                            : ArtworkWidget(
-                                song: rep,
-                                size: 44,
-                                borderRadius: 10,
-                                placeholder: Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: theme.cardColor,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                ),
-                              ),
-                        title: Text(
-                          album.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text('${album.songs.length} 首'),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            buildAppPageRoute(
-                              (_) => AlbumDetailPage(
-                                albumName: album.name,
-                                albumGuid: rep?.albumGuid,
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    }),
-                ],
-                const SizedBox(height: 24),
-              ],
+                            );
+                          }),
+                      ],
+                      const SizedBox(height: 24),
+                    ],
                   ),
                 ),
                 if (isMultiSelecting) buildMultiSelectBar(),
@@ -612,11 +636,7 @@ class AlbumDetailPage extends StatefulWidget {
   final String albumName;
   final String? albumGuid;
 
-  const AlbumDetailPage({
-    super.key,
-    required this.albumName,
-    this.albumGuid,
-  });
+  const AlbumDetailPage({super.key, required this.albumName, this.albumGuid});
 
   @override
   State<AlbumDetailPage> createState() => _AlbumDetailPageState();
@@ -813,7 +833,10 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
                     totalCount: multiSelectSongs.length,
                     onTap: toggleSelectAll,
                   ),
-                  MultiSelectToggleButton(enabled: true, onTap: exitMultiSelect),
+                  MultiSelectToggleButton(
+                    enabled: true,
+                    onTap: exitMultiSelect,
+                  ),
                 ]
               : [
                   if (widget.albumGuid != null)
@@ -827,8 +850,9 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
                             Icons.edit_outlined,
                             color: available
                                 ? null
-                                : theme.colorScheme.onSurfaceVariant
-                                    .withValues(alpha: 0.4),
+                                : theme.colorScheme.onSurfaceVariant.withValues(
+                                    alpha: 0.4,
+                                  ),
                           ),
                           onPressed: available ? _openEdit : null,
                         );
@@ -873,278 +897,293 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
               children: [
                 Expanded(
                   child: ListView(
-              padding: const EdgeInsets.only(top: 12, bottom: 160),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    padding: const EdgeInsets.only(top: 12, bottom: 160),
                     children: [
-                      if (representative != null)
-                        _AlbumHeaderCover(
-                          coverId: representative.albumCoverId,
-                          size: 110,
-                          fallback: representative,
-                        )
-                      else
-                        Container(
-                          width: 110,
-                          height: 110,
-                          decoration: BoxDecoration(
-                            color: theme.cardColor,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              _albumName,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
+                            if (representative != null)
+                              _AlbumHeaderCover(
+                                coverId: representative.albumCoverId,
+                                size: 110,
+                                fallback: representative,
+                              )
+                            else
+                              Container(
+                                width: 110,
+                                height: 110,
+                                decoration: BoxDecoration(
+                                  color: theme.cardColor,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              artistLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: theme.textTheme.bodyMedium?.color
-                                    ?.withValues(alpha: 0.85),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              infoText,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: theme.textTheme.bodySmall?.color
-                                    ?.withValues(alpha: 0.7),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _albumName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    artistLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: theme.textTheme.bodyMedium?.color
+                                          ?.withValues(alpha: 0.85),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    infoText,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: theme.textTheme.bodySmall?.color
+                                          ?.withValues(alpha: 0.7),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 0.5,
-                  indent: 16,
-                  endIndent: 16,
-                  color: Colors.grey.withValues(alpha: 0.2),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
-                  child: Row(
-                    children: [
-                      Text(
-                        '歌曲',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: 16,
+                        endIndent: 16,
+                        color: Colors.grey.withValues(alpha: 0.2),
                       ),
-                      const Spacer(),
-                      IconButton(
-                        icon: const Icon(Icons.shuffle),
-                        tooltip: '随机播放',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: songs.isEmpty
-                            ? null
-                            : () async {
-                                // 按队列上限拉满再随机
-                                final full = await _fetchFilledSongs();
-                                final shuffled = List<SongEntity>.from(full)
-                                  ..shuffle();
-                                await player.playQueue(shuffled, 0);
-                              },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.play_arrow),
-                        tooltip: '顺序播放',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: songs.isEmpty
-                            ? null
-                            : () async {
-                                final full = await _fetchFilledSongs();
-                                await player.playQueue(full, 0);
-                              },
-                      ),
-                    ],
-                  ),
-                ),
-                ...songs.asMap().entries.map((entry) {
-                  final index = entry.key;
-                  final song = entry.value;
-                  return ValueListenableBuilder<SongEntity?>(
-                    valueListenable: player.currentSong,
-                    builder: (context, current, _) {
-                      final isPlaying = current?.id == song.id;
-                      final titleColor = isPlaying
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurface;
-                      final subtitleColor = isPlaying
-                          ? theme.colorScheme.primary
-                          : (isDark
-                                ? Colors.white70
-                                : const Color.fromARGB(255, 100, 100, 100));
-                      final selected = isSongSelected(song.id);
-                      return AppListTile(
-                        leading: isMultiSelecting
-                            ? Icon(
-                                selected
-                                    ? Icons.check_circle
-                                    : Icons.circle_outlined,
-                                size: 20,
-                                color: selected
-                                    ? theme.colorScheme.primary
-                                    : theme.disabledColor,
-                              )
-                            : (_showCovers.value
-                                ? ArtworkWidget(
-                                    song: song,
-                                    size: 48,
-                                    borderRadius: 6,
-                                    placeholder: Container(
-                                      width: 48,
-                                      height: 48,
-                                      decoration: BoxDecoration(
-                                        color: theme.cardColor,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                    ),
-                                  )
-                                : SizedBox(
-                                    width: 48,
-                                    height: 48,
-                                    child: Center(
-                                      child: Text(
-                                        '${index + 1}',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          color: subtitleColor,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                  )),
-                        title: song.title,
-                        subtitle: song.artistDisplayName,
-                        titleColor: titleColor,
-                        subtitleColor: subtitleColor,
-                        contentPadding: const EdgeInsets.only(
-                          left: 16,
-                          right: 16,
-                        ),
-                        onTap: () async {
-                          if (isMultiSelecting) {
-                            toggleSongSelection(song.id);
-                            return;
-                          }
-                          await player.playQueueFilledToLimit(
-                            songs,
-                            index,
-                            fetchMore: _fetchDetailPage,
-                          );
-                        },
-                        onLongPress: isMultiSelecting
-                            ? null
-                            : () {
-                                showModalBottomSheet(
-                            context: context,
-                            backgroundColor: Colors.transparent,
-                            isScrollControlled: true,
-                            builder: (_) => SongDetailSheet(
-                              song: song,
-                              onOpenArtist: (artistName) {
-                                Navigator.of(context).push(
-                                  buildAppPageRoute(
-                                    (_) => ArtistDetailPage(
-                                      artistName: artistName,
-                                      artistGuid: song.firstArtistGuid,
-                                    ),
-                                  ),
-                                );
-                              },
-                              onOpenAlbum: (albumName) {
-                                Navigator.of(context).push(
-                                  buildAppPageRoute(
-                                    (_) =>
-                                        AlbumDetailPage(albumName: albumName, albumGuid: song.albumGuid),
-                                  ),
-                                );
-                              },
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+                        child: Row(
+                          children: [
+                            Text(
+                              '歌曲',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                          );
-                        },
-                      );
-                    },
-                  );
-                }),
-                if (sortedArtists.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Divider(
-                    height: 1,
-                    thickness: 0.5,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Colors.grey.withValues(alpha: 0.2),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Text(
-                      '参与创作的歌手',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  ...sortedArtists.map((artist) {
-                    final artistSong = songs.firstWhere(
-                      (s) => splitArtists(s.artistDisplayName).contains(artist),
-                      orElse: () => songs.first,
-                    );
-                    // 歌手自身图片：按歌手名精确匹配 coverId（多歌手时不取错人）；
-                    // 找不到则回退到该歌手参与的第一首歌封面。
-                    final artistCoverId = artistSong.artistCoverIdForName(artist) ??
-                        artistSong.firstArtistCoverId;
-                    // 歌手 guid：按名从歌曲中精确匹配，供打开歌手详情页拉取歌曲
-                    final artistGuid = artistSong.artistGuidForName(artist);
-                    final initial = artist.isNotEmpty ? artist[0] : '?';
-                    return ListTile(
-                      leading: _ArtistCoverTile(
-                        coverId: artistCoverId,
-                        size: 44,
-                        fallback: artistSong,
-                        placeholder: CircleAvatar(
-                          radius: 22,
-                          child: Text(initial),
+                            const Spacer(),
+                            IconButton(
+                              icon: const Icon(Icons.shuffle),
+                              tooltip: '随机播放',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: songs.isEmpty
+                                  ? null
+                                  : () async {
+                                      // 按队列上限拉满再随机
+                                      final full = await _fetchFilledSongs();
+                                      final shuffled = List<SongEntity>.from(
+                                        full,
+                                      )..shuffle();
+                                      await player.playQueue(shuffled, 0);
+                                    },
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.play_arrow),
+                              tooltip: '顺序播放',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: songs.isEmpty
+                                  ? null
+                                  : () async {
+                                      final full = await _fetchFilledSongs();
+                                      await player.playQueue(full, 0);
+                                    },
+                            ),
+                          ],
                         ),
                       ),
-                      title: Text(artist),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          buildAppPageRoute(
-                            (_) => ArtistDetailPage(
-                              artistName: artist,
-                              artistGuid: artistGuid,
+                      ...songs.asMap().entries.map((entry) {
+                        final index = entry.key;
+                        final song = entry.value;
+                        return ValueListenableBuilder<SongEntity?>(
+                          valueListenable: player.currentSong,
+                          builder: (context, current, _) {
+                            final isPlaying = current?.id == song.id;
+                            final titleColor = isPlaying
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurface;
+                            final subtitleColor = isPlaying
+                                ? theme.colorScheme.primary
+                                : (isDark
+                                      ? Colors.white70
+                                      : const Color.fromARGB(
+                                          255,
+                                          100,
+                                          100,
+                                          100,
+                                        ));
+                            final selected = isSongSelected(song.id);
+                            return AppListTile(
+                              leading: isMultiSelecting
+                                  ? Icon(
+                                      selected
+                                          ? Icons.check_circle
+                                          : Icons.circle_outlined,
+                                      size: 20,
+                                      color: selected
+                                          ? theme.colorScheme.primary
+                                          : theme.disabledColor,
+                                    )
+                                  : (_showCovers.value
+                                        ? ArtworkWidget(
+                                            song: song,
+                                            size: 48,
+                                            borderRadius: 6,
+                                            placeholder: Container(
+                                              width: 48,
+                                              height: 48,
+                                              decoration: BoxDecoration(
+                                                color: theme.cardColor,
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                            ),
+                                          )
+                                        : SizedBox(
+                                            width: 48,
+                                            height: 48,
+                                            child: Center(
+                                              child: Text(
+                                                '${index + 1}',
+                                                style: TextStyle(
+                                                  fontSize: 16,
+                                                  color: subtitleColor,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              ),
+                                            ),
+                                          )),
+                              title: song.title,
+                              subtitle: song.artistDisplayName,
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              contentPadding: const EdgeInsets.only(
+                                left: 16,
+                                right: 16,
+                              ),
+                              onTap: () async {
+                                if (isMultiSelecting) {
+                                  toggleSongSelection(song.id);
+                                  return;
+                                }
+                                await player.playQueueFilledToLimit(
+                                  songs,
+                                  index,
+                                  fetchMore: _fetchDetailPage,
+                                );
+                              },
+                              onLongPress: isMultiSelecting
+                                  ? null
+                                  : () {
+                                      showModalBottomSheet(
+                                        context: context,
+                                        backgroundColor: Colors.transparent,
+                                        isScrollControlled: true,
+                                        builder: (_) => SongDetailSheet(
+                                          song: song,
+                                          onOpenArtist: (artistName) {
+                                            Navigator.of(context).push(
+                                              buildAppPageRoute(
+                                                (_) => ArtistDetailPage(
+                                                  artistName: artistName,
+                                                  artistGuid:
+                                                      song.firstArtistGuid,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          onOpenAlbum: (albumName) {
+                                            Navigator.of(context).push(
+                                              buildAppPageRoute(
+                                                (_) => AlbumDetailPage(
+                                                  albumName: albumName,
+                                                  albumGuid: song.albumGuid,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      );
+                                    },
+                            );
+                          },
+                        );
+                      }),
+                      if (sortedArtists.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Divider(
+                          height: 1,
+                          thickness: 0.5,
+                          indent: 16,
+                          endIndent: 16,
+                          color: Colors.grey.withValues(alpha: 0.2),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                          child: Text(
+                            '参与创作的歌手',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                        );
-                      },
-                    );
-                  }),
-                ],
-                const SizedBox(height: 24),
-              ],
+                        ),
+                        ...sortedArtists.map((artist) {
+                          final artistSong = songs.firstWhere(
+                            (s) => splitArtists(
+                              s.artistDisplayName,
+                            ).contains(artist),
+                            orElse: () => songs.first,
+                          );
+                          // 歌手自身图片：按歌手名精确匹配 coverId（多歌手时不取错人）；
+                          // 找不到则回退到该歌手参与的第一首歌封面。
+                          final artistCoverId =
+                              artistSong.artistCoverIdForName(artist) ??
+                              artistSong.firstArtistCoverId;
+                          // 歌手 guid：按名从歌曲中精确匹配，供打开歌手详情页拉取歌曲
+                          final artistGuid = artistSong.artistGuidForName(
+                            artist,
+                          );
+                          final initial = artist.isNotEmpty ? artist[0] : '?';
+                          return ListTile(
+                            leading: _ArtistCoverTile(
+                              coverId: artistCoverId,
+                              size: 44,
+                              fallback: artistSong,
+                              placeholder: CircleAvatar(
+                                radius: 22,
+                                child: Text(initial),
+                              ),
+                            ),
+                            title: Text(artist),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                buildAppPageRoute(
+                                  (_) => ArtistDetailPage(
+                                    artistName: artist,
+                                    artistGuid: artistGuid,
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        }),
+                      ],
+                      const SizedBox(height: 24),
+                    ],
                   ),
                 ),
                 if (isMultiSelecting) buildMultiSelectBar(),
@@ -1203,16 +1242,10 @@ class _AlbumHeaderCover extends StatelessWidget {
           fit: BoxFit.cover,
           memCacheWidth: coverMemCachePx(context, size),
           httpHeaders: FeiNiuApiClient.imageAuthHeaders(),
-          errorWidget: (_, _, _) => Container(
-            width: size,
-            height: size,
-            color: theme.cardColor,
-          ),
-          placeholder: (_, _) => Container(
-            width: size,
-            height: size,
-            color: theme.cardColor,
-          ),
+          errorWidget: (_, _, _) =>
+              Container(width: size, height: size, color: theme.cardColor),
+          placeholder: (_, _) =>
+              Container(width: size, height: size, color: theme.cardColor),
         ),
       );
     }

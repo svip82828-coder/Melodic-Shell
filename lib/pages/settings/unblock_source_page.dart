@@ -60,8 +60,8 @@ class _UnblockSourcePageState extends State<UnblockSourcePage> {
 
   static const List<(String, String, String)> _qualityPresets = [
     ('128k', '流畅', '128 kbps，省流量'),
-    ('320k', '标准', '320 kbps，默认'),
-    ('flac', '无损', 'FLAC，取不到会自动退回 320k'),
+    ('320k', '标准', '320 kbps'),
+    ('flac', '无损', 'FLAC，默认；取不到会自动退回 320k'),
     ('flac24bit', 'Hi-Res', '24bit 母带，货最少'),
   ];
 
@@ -92,7 +92,7 @@ class _UnblockSourcePageState extends State<UnblockSourcePage> {
     apiKeys: _lianlanKeys(),
     ikunKey: _ikunController.text.trim(),
     quality: _qualityController.text.trim().isEmpty
-        ? '320k'
+        ? 'flac'
         : _qualityController.text.trim(),
     enabled: true,
   );
@@ -102,7 +102,7 @@ class _UnblockSourcePageState extends State<UnblockSourcePage> {
     for (final (value, name, _) in _qualityPresets) {
       if (value == current) return '$name（$value）';
     }
-    return current.isEmpty ? '标准（320k）' : '自定义（$current）';
+    return current.isEmpty ? '无损（flac）' : '自定义（$current）';
   }
 
   Future<void> _pickQuality() async {

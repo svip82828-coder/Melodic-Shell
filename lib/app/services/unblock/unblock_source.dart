@@ -30,7 +30,7 @@ class UnblockSourceConfig {
   const UnblockSourceConfig({
     required this.apiKeys,
     this.ikunKey = '',
-    this.quality = '320k',
+    this.quality = 'flac',
     this.enabled = true,
   });
 
@@ -81,7 +81,7 @@ class UnblockSourceConfig {
             (json['apiKeys'] as List?)?.whereType<String>().toList() ??
             const [],
         ikunKey: json['ikunKey'] as String? ?? '',
-        quality: json['quality'] as String? ?? '320k',
+        quality: json['quality'] as String? ?? 'flac',
         enabled: json['enabled'] as bool? ?? true,
       );
 }
@@ -93,6 +93,8 @@ class UnblockSourceService {
   static final UnblockSourceService instance = UnblockSourceService._();
 
   static const String _prefsKey = 'unblock.source.config';
+  /// 2026-12-15：默认音质从 320k 改成 flac 的一次性迁移标记。
+  static const String _prefsQualityFlacKey = 'unblock.quality.default.flac';
 
   /// 纯壳第一次启动时清掉旧版本写进存档的内置聆澜卡密。之后用户自己填的留下。
   static const String _prefsShellNoBuiltin = 'unblock.source.shellNoBuiltin';
@@ -290,6 +292,15 @@ class UnblockSourceService {
         config.value = cleared;
         await prefs.setString(_prefsKey, jsonEncode(cleared.toJson()));
         await prefs.setBool(_prefsShellNoBuiltin, true);
+      }
+      // 默认音质从 320k 改成 flac：老存档里还是 320k 的迁一次；迁完以后用户
+      // 自己选回 320k 不会再被改。
+      if (!(prefs.getBool(_prefsQualityFlacKey) ?? false)) {
+        if (config.value.quality == '320k') {
+          config.value = config.value.copyWith(quality: 'flac');
+          await prefs.setString(_prefsKey, jsonEncode(config.value.toJson()));
+        }
+        await prefs.setBool(_prefsQualityFlacKey, true);
       }
     } catch (_) {
       // 存档坏了就当没配过，别卡住启动。

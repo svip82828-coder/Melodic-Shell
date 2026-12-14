@@ -1748,6 +1748,7 @@ class _CompactSongList extends StatelessWidget {
                           ],
                         ),
                       ),
+                      SongDownloadProgress(songId: song.id),
                       // 播放/暂停按钮：正在放这首时显示暂停图标，点它就暂停；
                       // 放的是别的歌（或没在放）就还是播放图标，点它播这首。
                       // 整行仍然可点 —— 点行是「播这首」，只有这个按钮带暂停语义。

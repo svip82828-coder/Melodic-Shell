@@ -205,6 +205,7 @@ class _SourceSearchPageState extends State<SourceSearchPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+          trailing: SongDownloadProgress(songId: song.id),
           onTap: () => _play(index),
           onLongPress: () => _showSongDetail(song),
         );

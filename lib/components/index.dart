@@ -20,6 +20,7 @@ export 'list/sort_action_button.dart';
 export 'list/song_multi_select_mixin.dart';
 export 'common/sheet_panels.dart';
 export 'list/sort_sheet.dart';
+export 'list/song_download_progress.dart';
 export 'layout/base/app_bottom_bar.dart';
 export 'layout/base/app_background.dart';
 export 'layout/base/app_page_scaffold.dart';

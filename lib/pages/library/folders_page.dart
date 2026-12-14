@@ -209,7 +209,9 @@ class _FoldersPageState extends State<FoldersPage>
     final listing = _listing.value;
     if (listing == null || listing.folders.isEmpty) return const [];
     final list = [...listing.folders];
-    list.sort((a, b) => naturalPinyinCompare(a.name, b.name, cache: _sortCache));
+    list.sort(
+      (a, b) => naturalPinyinCompare(a.name, b.name, cache: _sortCache),
+    );
     return list;
   });
 
@@ -222,9 +224,21 @@ class _FoldersPageState extends State<FoldersPage>
           title: '排序',
           options: const [
             SortOption(key: 'name', label: '文件名', icon: Icons.abc_rounded),
-            SortOption(key: 'createdAt', label: '创建时间', icon: Icons.access_time_rounded),
-            SortOption(key: 'duration', label: '时长', icon: Icons.timer_outlined),
-            SortOption(key: 'size', label: '大小', icon: Icons.data_usage_rounded),
+            SortOption(
+              key: 'createdAt',
+              label: '创建时间',
+              icon: Icons.access_time_rounded,
+            ),
+            SortOption(
+              key: 'duration',
+              label: '时长',
+              icon: Icons.timer_outlined,
+            ),
+            SortOption(
+              key: 'size',
+              label: '大小',
+              icon: Icons.data_usage_rounded,
+            ),
           ],
           currentKey: _sortKey.value,
           ascending: _ascending.value,
@@ -332,7 +346,11 @@ class _FoldersPageState extends State<FoldersPage>
       _hasMore.value = _files.value.length < listing.fileTotal;
     } catch (e) {
       if (!mounted) return;
-      AppToast.show(context, e.toString().replaceFirst('Exception: ', ''), type: ToastType.error);
+      AppToast.show(
+        context,
+        e.toString().replaceFirst('Exception: ', ''),
+        type: ToastType.error,
+      );
     } finally {
       if (mounted) _isLoadingMore.value = false;
     }
@@ -398,8 +416,7 @@ class _FoldersPageState extends State<FoldersPage>
       id: t.guid,
       title: t.title,
       artist: jsonEncode([
-        for (final a in t.artists)
-          {'guid': a.guid, 'name': a.name},
+        for (final a in t.artists) {'guid': a.guid, 'name': a.name},
       ]),
       album: t.album == null
           ? null
@@ -525,8 +542,10 @@ class _FoldersPageState extends State<FoldersPage>
                             ? null
                             : () => _goTo(crumb.path),
                         child: Padding(
-                          padding:
-                              const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
                           child: Text(
                             crumb.label,
                             style: TextStyle(
@@ -613,7 +632,9 @@ class _FoldersPageState extends State<FoldersPage>
                   SortActionButton(onTap: _showSortSheet),
                   IconButton(
                     tooltip: _searchVisible ? '关闭搜索' : '搜索',
-                    icon: Icon(_searchVisible ? Icons.search_off : Icons.search),
+                    icon: Icon(
+                      _searchVisible ? Icons.search_off : Icons.search,
+                    ),
                     onPressed: _toggleSearch,
                   ),
                 ],
@@ -658,108 +679,114 @@ class _FoldersPageState extends State<FoldersPage>
               ),
             Expanded(
               child: Watch.builder(
-          builder: (context) {
-            // 未开启服务端增强：提示并引导到设置
-            if (!enabled) {
-              return _CenterHint(
-                icon: Icons.folder_open_rounded,
-                text: '请先在设置 → 元数据管理开启「服务端增强」',
-                actionText: '去开启',
-                onAction: () =>
-                    Navigator.of(context).pushNamed(AppRoutes.metadataMatchSettings),
-              );
-            }
-
-            if (_loading.value) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final error = _error.value;
-            if (error != null) {
-              return _CenterHint(
-                icon: Icons.error_outline_rounded,
-                text: error,
-                actionText: '重试',
-                onAction: () => _load(forceRefresh: true),
-              );
-            }
-            final listing = _listing.value;
-            if (listing == null || (listing.folders.isEmpty && _files.value.isEmpty)) {
-              return _CenterHint(
-                icon: Icons.folder_open_rounded,
-                text: '此文件夹暂无音乐',
-                actionText: '刷新',
-                onAction: () => _load(forceRefresh: true),
-              );
-            }
-            final files = _sortedFiles;
-            // 平铺模式不显示子目录
-            final folders = _flatten.value ? const <FolderDir>[] : _sortedFolders.value;
-
-            // 展平文件行：单轨文件 1 行，CUE 多轨文件展开为每轨 1 行。
-            final fileRows = <Widget>[
-              for (final f in files)
-                if (f.tracks.length > 1)
-                  for (final t in f.tracks) _buildTrackRow(f, t)
-                else
-                  _buildFileRow(f),
-            ];
-
-            return Column(
-              children: [
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: () => _load(forceRefresh: true),
-                    child: ListView.builder(
-                controller: _listController,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-                // 数量行 + 文件夹 + 文件行 + 加载中行（无区块标题）
-                itemCount:
-                    (_total.value > 0 ? 1 : 0) +
-                    folders.length +
-                    fileRows.length +
-                    (_isLoadingMore.value ? 1 : 0),
-                itemBuilder: (context, index) {
-                  var i = 0;
-                  // 数量行
-                  if (_total.value > 0) {
-                    if (index == 0) {
-                      return _buildCountRow();
-                    }
-                    i += 1;
-                  }
-                  // 文件夹行
-                  if (index < i + folders.length) {
-                    return _buildFolderRow(folders[index - i]);
-                  }
-                  i += folders.length;
-                  // 文件行
-                  if (index < i + fileRows.length) {
-                    return fileRows[index - i];
-                  }
-                  i += fileRows.length;
-                  // 加载中
-                  if (_isLoadingMore.value) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Center(
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
+                builder: (context) {
+                  // 未开启服务端增强：提示并引导到设置
+                  if (!enabled) {
+                    return _CenterHint(
+                      icon: Icons.folder_open_rounded,
+                      text: '请先在设置 → 元数据管理开启「服务端增强」',
+                      actionText: '去开启',
+                      onAction: () => Navigator.of(
+                        context,
+                      ).pushNamed(AppRoutes.metadataMatchSettings),
                     );
                   }
-                  return const SizedBox.shrink();
+
+                  if (_loading.value) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final error = _error.value;
+                  if (error != null) {
+                    return _CenterHint(
+                      icon: Icons.error_outline_rounded,
+                      text: error,
+                      actionText: '重试',
+                      onAction: () => _load(forceRefresh: true),
+                    );
+                  }
+                  final listing = _listing.value;
+                  if (listing == null ||
+                      (listing.folders.isEmpty && _files.value.isEmpty)) {
+                    return _CenterHint(
+                      icon: Icons.folder_open_rounded,
+                      text: '此文件夹暂无音乐',
+                      actionText: '刷新',
+                      onAction: () => _load(forceRefresh: true),
+                    );
+                  }
+                  final files = _sortedFiles;
+                  // 平铺模式不显示子目录
+                  final folders = _flatten.value
+                      ? const <FolderDir>[]
+                      : _sortedFolders.value;
+
+                  // 展平文件行：单轨文件 1 行，CUE 多轨文件展开为每轨 1 行。
+                  final fileRows = <Widget>[
+                    for (final f in files)
+                      if (f.tracks.length > 1)
+                        for (final t in f.tracks) _buildTrackRow(f, t)
+                      else
+                        _buildFileRow(f),
+                  ];
+
+                  return Column(
+                    children: [
+                      Expanded(
+                        child: RefreshIndicator(
+                          onRefresh: () => _load(forceRefresh: true),
+                          child: ListView.builder(
+                            controller: _listController,
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                            // 数量行 + 文件夹 + 文件行 + 加载中行（无区块标题）
+                            itemCount:
+                                (_total.value > 0 ? 1 : 0) +
+                                folders.length +
+                                fileRows.length +
+                                (_isLoadingMore.value ? 1 : 0),
+                            itemBuilder: (context, index) {
+                              var i = 0;
+                              // 数量行
+                              if (_total.value > 0) {
+                                if (index == 0) {
+                                  return _buildCountRow();
+                                }
+                                i += 1;
+                              }
+                              // 文件夹行
+                              if (index < i + folders.length) {
+                                return _buildFolderRow(folders[index - i]);
+                              }
+                              i += folders.length;
+                              // 文件行
+                              if (index < i + fileRows.length) {
+                                return fileRows[index - i];
+                              }
+                              i += fileRows.length;
+                              // 加载中
+                              if (_isLoadingMore.value) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                              return const SizedBox.shrink();
+                            },
+                          ),
+                        ),
+                      ),
+                      if (isMultiSelecting) buildMultiSelectBar(),
+                    ],
+                  );
                 },
               ),
-                    ),
-                  ),
-                  if (isMultiSelecting) buildMultiSelectBar(),
-                ],
-              );
-          },
-        ),
             ),
           ],
         ),
@@ -875,18 +902,19 @@ class _FoldersPageState extends State<FoldersPage>
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
-      trailing: isPlaying
-          ? Padding(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SongDownloadProgress(songId: song.id),
+          if (isPlaying)
+            Padding(
               padding: const EdgeInsets.only(left: 4),
               child: PlayingBars(color: scheme.primary, animating: true),
-            )
-          : null,
-      onTap: isMultiSelecting
-          ? () => toggleSongSelection(song.id)
-          : onTap,
-      onLongPress: isMultiSelecting
-          ? null
-          : () => _showSongDetail(song),
+            ),
+        ],
+      ),
+      onTap: isMultiSelecting ? () => toggleSongSelection(song.id) : onTap,
+      onLongPress: isMultiSelecting ? null : () => _showSongDetail(song),
     );
   }
 
@@ -942,10 +970,8 @@ class _FoldersPageState extends State<FoldersPage>
           if (artistGuid != null) {
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => ArtistDetailPage(
-                  artistName: name,
-                  artistGuid: artistGuid,
-                ),
+                builder: (_) =>
+                    ArtistDetailPage(artistName: name, artistGuid: artistGuid),
               ),
             );
           }
@@ -955,10 +981,8 @@ class _FoldersPageState extends State<FoldersPage>
           if (guid != null) {
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => AlbumDetailPage(
-                  albumName: name,
-                  albumGuid: guid,
-                ),
+                builder: (_) =>
+                    AlbumDetailPage(albumName: name, albumGuid: guid),
               ),
             );
           }
@@ -1000,10 +1024,7 @@ class _CenterHint extends StatelessWidget {
             ),
             if (actionText != null && onAction != null) ...[
               const SizedBox(height: 16),
-              FilledButton.tonal(
-                onPressed: onAction,
-                child: Text(actionText!),
-              ),
+              FilledButton.tonal(onPressed: onAction, child: Text(actionText!)),
             ],
           ],
         ),

@@ -370,17 +370,23 @@ class _UnifiedSearchPageState extends State<UnifiedSearchPage> {
         ),
         subtitle: song.artistDisplayName,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-        trailing: GestureDetector(
-          onTap: () => _showSongDetail(song),
-          behavior: HitTestBehavior.opaque,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Icon(
-              Icons.more_vert_rounded,
-              size: 20,
-              color: scheme.onSurfaceVariant.withValues(alpha: 0.5),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SongDownloadProgress(songId: song.id),
+            GestureDetector(
+              onTap: () => _showSongDetail(song),
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Icon(
+                  Icons.more_vert_rounded,
+                  size: 20,
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
         onTap: () => _play(index),
         onLongPress: () => _showSongDetail(song),

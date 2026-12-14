@@ -1,11 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../android_platform_service.dart';
 
 import '../db/dao/download_dao.dart';
 import '../feiniu/api_client.dart';
@@ -129,20 +128,26 @@ class DownloadService {
     }
   }
 
-  /// 下载目录。Android 放到**外部**应用目录（`Android/data/<包名>/files/
-  /// downloads`）——手机文件管理器 / 连电脑都能看到、能管理；且无需任何存储
-  /// 权限。拿不到外部目录才退回内部 Documents。iOS/桌面仍用 Documents
-  /// （iOS 已开 UIFileSharingEnabled，「文件」App 里可见）。
+  /// 下载暂存目录。
+  ///
+  /// Android 先下到这里（`Android/data/<包名>/files/downloads`，应用自己的外置
+  /// 目录，写它不需要权限），下完再通过 MediaStore 写进公共 **Music/Melodic**
+  /// 并把最终文件路径记下来。
+  ///
+  /// 为什么不直接往 /storage/emulated/0/Music 写：实测华为 Mate30、vivo 上
+  /// Scoped Storage 只允许建目录、写不进文件（Music/Melodic 空文件夹，歌全在
+  /// 应用内目录里，用户找不到）。公共 Music 目录只能走 MediaStore 写。
+  /// iOS/桌面仍用 Documents（iOS 已开 UIFileSharingEnabled，「文件」App 里可见）。
   Future<Directory> _downloadsDir() async {
     final existing = _dir;
     if (existing != null) return existing;
     Directory base;
     try {
       if (Platform.isAndroid) {
-        final ext = await getExternalStorageDirectory();
         base = Directory(
           p.join(
-            ext?.path ?? (await getApplicationDocumentsDirectory()).path,
+            (await getExternalStorageDirectory())?.path ??
+                (await getApplicationDocumentsDirectory()).path,
             dirName,
           ),
         );
@@ -164,38 +169,40 @@ class DownloadService {
   /// 下载目录的绝对路径（给「本地」页展示/跳转用）。
   Future<String> downloadsDirPath() async => (await _downloadsDir()).path;
 
-  /// 把旧的内部私有目录（Documents/downloads）里的文件迁到新的外部可见目录，
-  /// 并更新库里的路径。幂等：已在新目录的跳过。[ensureLoaded] 后台调一次。
+  /// 把不在公共 Music/Melodic 里的已下载文件（Android/data、Documents、
+  /// 以及上一版下到 Download/Melodic 的）经 MediaStore 搬进 Music/Melodic，
+  /// 并更新库里的路径。幂等：已经在 Music/Melodic 的跳过。
   Future<void> _migrateToVisibleDir() async {
     if (!Platform.isAndroid) return;
     try {
-      final target = await _downloadsDir();
-      final docs = await getApplicationDocumentsDirectory();
-      final oldDir = Directory(p.join(docs.path, dirName));
-      if (oldDir.path == target.path || !await oldDir.exists()) return;
       var moved = 0;
       for (final entry in _paths.entries.toList()) {
         final id = entry.key;
         final oldPath = entry.value;
-        if (!oldPath.startsWith(oldDir.path)) continue;
+        if (oldPath.contains('/Music/Melodic/')) continue;
         final src = File(oldPath);
-        if (!await src.exists()) continue;
-        final newPath = p.join(target.path, p.basename(oldPath));
         try {
-          await src.rename(newPath);
+          if (!await src.exists()) continue;
         } catch (_) {
-          // 跨卷 rename 失败就复制再删。
-          await src.copy(newPath);
-          try {
-            await src.delete();
-          } catch (_) {}
+          continue;
         }
+        final newPath = await _publishToAndroidMusic(src);
+        if (newPath == null) continue;
+        final nf = File(newPath);
+        var ok = false;
+        try {
+          ok = await nf.exists() && await nf.length() > 0;
+        } catch (_) {}
+        if (!ok) continue;
+        try {
+          await src.delete();
+        } catch (_) {}
         _paths[id] = newPath;
         await DownloadDao.instance.updatePath(id, newPath);
         moved++;
       }
       if (moved > 0) {
-        debugPrint('[Download] 迁移 $moved 个文件到可见目录');
+        debugPrint('[Download] 迁移 $moved 个文件到 Music/Melodic');
         _bumpRevision();
       }
     } catch (e) {
@@ -203,21 +210,66 @@ class DownloadService {
     }
   }
 
-  /// 下载文件名（无扩展名）：`歌名 - 歌手`，便于在系统「文件」App 里辨认；
-  /// 末尾加 6 位 id 短哈希保唯一，避免同名歌互相覆盖、同一首重下又命中自己。
+  /// 把应用内的已下载文件写进公共 Music/Melodic（走 MediaStore）。
+  /// 成功返回文件路径（MediaStore DATA 列），失败返回 null。
+  Future<String?> _publishToAndroidMusic(File src) async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final name = p.basename(src.path);
+      final saved = await AndroidPlatformService.instance.saveToMusic(
+        sourcePath: src.path,
+        fileName: name,
+        mimeType: _mimeForName(name),
+      );
+      return saved;
+    } catch (e) {
+      debugPrint('[Download] 写入 Music/Melodic 失败：$e');
+      return null;
+    }
+  }
+
+  static String _mimeForName(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.flac')) return 'audio/flac';
+    if (lower.endsWith('.mp3')) return 'audio/mpeg';
+    if (lower.endsWith('.m4a') || lower.endsWith('.mp4')) return 'audio/mp4';
+    if (lower.endsWith('.aac')) return 'audio/aac';
+    if (lower.endsWith('.ogg') || lower.endsWith('.opus')) return 'audio/ogg';
+    if (lower.endsWith('.wav')) return 'audio/wav';
+    return 'audio/mpeg';
+  }
+
+  /// 下载文件名（无扩展名）：`歌手 - 歌名`，就这两样，**不带**之前那串
+  /// `_4665f6` 短哈希（2026-12-14 用户要求：只保留歌曲和歌手；
+  /// 2026-12-15 顺序改成歌手在前：`周杰伦 - 晴天`）。
+  /// 撞名（同名不同歌）由 [_uniqueBaseName] 加 ` (2)` 解决。
   /// 去掉文件名非法字符（Windows/iOS 都忌 `\/:*?"<>|`），长度截断。
   static String _downloadBaseName(SongEntity song) {
     final title = song.title.trim();
     final artist = song.artistDisplayName.trim();
-    var name = artist.isEmpty ? title : '$title - $artist';
+    var name = artist.isEmpty ? title : '$artist - $title';
     name = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
     if (name.length > 80) name = name.substring(0, 80).trim();
     if (name.isEmpty) name = 'song';
-    final shortId = md5
-        .convert(utf8.encode(song.id))
-        .toString()
-        .substring(0, 6);
-    return '${name}_$shortId';
+    return name;
+  }
+
+  /// 同名不同歌不覆盖：目录里已经有这个 base 名（不管什么扩展名）就加 ` (2)`、` (3)`…
+  /// 「是不是已下载」靠数据库里的 songId → path，不靠文件名，所以改名不影响识别。
+  Future<String> _uniqueBaseName(Directory dir, String wanted) async {
+    final taken = <String>{};
+    try {
+      await for (final e in dir.list(followLinks: false)) {
+        if (e is File) taken.add(p.basenameWithoutExtension(e.path));
+      }
+    } catch (_) {}
+    var name = wanted;
+    var n = 2;
+    while (taken.contains(name)) {
+      name = '$wanted ($n)';
+      n++;
+    }
+    return name;
   }
 
   /// 下载一首歌。[qualityId] 来自 [qualityOptionsFor]；[qualityLabel] 入库展示。
@@ -240,7 +292,10 @@ class DownloadService {
         throw StateError('取不到可下载的地址');
       }
       final dir = await _downloadsDir();
-      final base = p.join(dir.path, _downloadBaseName(song));
+      final base = p.join(
+        dir.path,
+        await _uniqueBaseName(dir, _downloadBaseName(song)),
+      );
       final result = await _httpDownloadToFile(
         resolved.url,
         resolved.headers,
@@ -251,18 +306,38 @@ class DownloadService {
         },
       );
 
-      final fileSize = await result.length();
+      var fileSize = await result.length();
+      var finalPath = result.path;
+      if (Platform.isAndroid) {
+        final saved = await _publishToAndroidMusic(result);
+        if (saved != null) {
+          final sf = File(saved);
+          var usable = false;
+          try {
+            usable = await sf.exists() && await sf.length() == fileSize;
+          } catch (_) {}
+          if (usable) {
+            // 用 Music 里的这份当最终文件；应用内的暂存副本删掉，省空间
+            try {
+              await result.delete();
+            } catch (_) {}
+            finalPath = saved;
+          } else {
+            debugPrint('[Download] Music 副本没拿到可读路径，继续用应用内副本');
+          }
+        }
+      }
       await DownloadDao.instance.upsert(
         DownloadRecord(
           song: song,
-          localPath: result.path,
+          localPath: finalPath,
           source: source,
           quality: qualityLabel,
           fileSize: fileSize,
           downloadedAt: DateTime.now().millisecondsSinceEpoch,
         ),
       );
-      _paths[id] = result.path;
+      _paths[id] = finalPath;
       _bumpRevision();
     } finally {
       _clearProgress(id);
@@ -277,6 +352,14 @@ class DownloadService {
         final file = File(path);
         if (await file.exists()) await file.delete();
       } catch (_) {}
+      if (Platform.isAndroid && path.contains('/Music/Melodic/')) {
+        // 公共目录里的文件在 Android 10+ 上 File.delete 不一定删得掉，再走一遍 MediaStore
+        try {
+          await AndroidPlatformService.instance.deleteFromMusic(
+            fileName: p.basename(path),
+          );
+        } catch (_) {}
+      }
     }
     await DownloadDao.instance.delete(songId);
     _bumpRevision();

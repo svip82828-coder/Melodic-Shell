@@ -131,6 +131,63 @@ class MainActivity : AudioServiceActivity() {
                 "getAndroidSdkInt" -> {
                     result.success(Build.VERSION.SDK_INT)
                 }
+                "saveToMusic" -> {
+                    val sourcePath = call.argument<String>("sourcePath")
+                    val fileName = call.argument<String>("fileName")
+                    val mimeType = call.argument<String>("mimeType") ?: "audio/mpeg"
+                    val subdirectory = call.argument<String>("subdirectory") ?: "Melodic"
+                    if (sourcePath.isNullOrBlank() || fileName.isNullOrBlank()) {
+                        result.error("invalid_args", "缺少文件信息", null)
+                    } else {
+                        try {
+                            result.success(saveToMusic(sourcePath, fileName, mimeType, subdirectory))
+                        } catch (t: Throwable) {
+                            result.error("save_failed", t.message, null)
+                        }
+                    }
+                }
+                "deleteFromMusic" -> {
+                    val fileName = call.argument<String>("fileName")
+                    val subdirectory = call.argument<String>("subdirectory") ?: "Melodic"
+                    if (fileName.isNullOrBlank()) {
+                        result.success(0)
+                    } else {
+                        try {
+                            result.success(deleteFromMusic(fileName, subdirectory))
+                        } catch (t: Throwable) {
+                            result.success(0)
+                        }
+                    }
+                }
+                "openDownloadFolder" -> {
+                    // 打开系统文件管理器的 Download/Melodic（找不到就退到 Download）。
+                    // 用 DocumentsUI 的 document URI，Android 11+ 大部分文件管理器都认；
+                    // 打不开就返回 false，Dart 侧再退回 url_launcher。
+                    val sub = call.argument<String>("subdirectory") ?: "Melodic"
+                    val targets = listOf(
+                        "primary:Download/" + sub,
+                        "primary:Download"
+                    )
+                    var opened = false
+                    for (t in targets) {
+                        try {
+                            val uri = Uri.parse(
+                                "content://com.android.externalstorage.documents/document/" +
+                                    Uri.encode(t)
+                            )
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "vnd.android.document/directory")
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(intent)
+                            opened = true
+                            break
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    result.success(opened)
+                }
                 "saveToDownloads" -> {
                     val sourcePath = call.argument<String>("sourcePath")
                     val fileName = call.argument<String>("fileName")
@@ -522,6 +579,133 @@ class MainActivity : AudioServiceActivity() {
             }
         }
         return null
+    }
+
+    // ---- 公共 Music/Melodic（2026-12-15）----
+    // Scoped Storage 下直接往 /storage/emulated/0/Music 写文件，在华为/小米/vivo
+    // 上会被拦（能建目录、写不进文件）。公共目录只能走 MediaStore 写。
+    private fun saveToMusic(
+        sourcePath: String,
+        fileName: String,
+        mimeType: String,
+        subdirectory: String
+    ): String {
+        val sourceFile = java.io.File(sourcePath)
+        require(sourceFile.exists()) { "源文件不存在" }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveToMusicWithMediaStore(sourceFile, fileName, mimeType, subdirectory)
+        } else {
+            saveToMusicLegacy(sourceFile, fileName, subdirectory)
+        }
+    }
+
+    private fun saveToMusicWithMediaStore(
+        sourceFile: java.io.File,
+        fileName: String,
+        mimeType: String,
+        subdirectory: String
+    ): String {
+        val resolver = applicationContext.contentResolver
+        val relativePath = Environment.DIRECTORY_MUSIC + "/" + subdirectory
+        val actualName = nextAvailableDisplayNameIn(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, fileName, relativePath
+        )
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, actualName)
+            put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, relativePath)
+            put(MediaStore.Audio.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("无法创建音乐文件")
+        try {
+            resolver.openOutputStream(uri)?.use { output ->
+                sourceFile.inputStream().use { input -> input.copyTo(output) }
+            } ?: error("无法写入音乐文件")
+            values.clear()
+            values.put(MediaStore.Audio.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (t: Throwable) {
+            try { resolver.delete(uri, null, null) } catch (_: Throwable) {}
+            throw t
+        }
+        // DATA 列（绝对路径）：App 自己刚写进去的音频，拿到的是真实文件路径
+        try {
+            resolver.query(uri, arrayOf(MediaStore.Audio.Media.DATA), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val path = c.getString(0)
+                    if (!path.isNullOrEmpty()) return path
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return uri.toString()
+    }
+
+    private fun saveToMusicLegacy(
+        sourceFile: java.io.File,
+        fileName: String,
+        subdirectory: String
+    ): String {
+        val musicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+        val targetDir = java.io.File(musicDir, subdirectory)
+        if (!targetDir.exists()) targetDir.mkdirs()
+        val targetFile = nextAvailableFile(targetDir, fileName)
+        sourceFile.copyTo(targetFile, overwrite = false)
+        return targetFile.absolutePath
+    }
+
+    private fun nextAvailableDisplayNameIn(
+        collection: Uri,
+        fileName: String,
+        relativePath: String
+    ): String {
+        val resolver = applicationContext.contentResolver
+        val dot = fileName.lastIndexOf('.')
+        val base = if (dot > 0) fileName.substring(0, dot) else fileName
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        var candidate = fileName
+        var index = 1
+        while (true) {
+            val cursor = resolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?",
+                arrayOf("$relativePath/", candidate),
+                null
+            )
+            val exists = cursor?.use { it.moveToFirst() } == true
+            if (!exists) return candidate
+            candidate = "$base ($index)$ext"
+            index += 1
+        }
+    }
+
+    private fun deleteFromMusic(fileName: String, subdirectory: String): Int {
+        val relativePath = Environment.DIRECTORY_MUSIC + "/" + subdirectory
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = applicationContext.contentResolver
+            try {
+                resolver.delete(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    "${MediaStore.Audio.Media.RELATIVE_PATH}=? AND ${MediaStore.Audio.Media.DISPLAY_NAME}=?",
+                    arrayOf("$relativePath/", fileName)
+                )
+            } catch (_: Throwable) {
+                0
+            }
+        } else {
+            try {
+                val dir = java.io.File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+                    subdirectory
+                )
+                val f = java.io.File(dir, fileName)
+                if (f.exists() && f.delete()) 1 else 0
+            } catch (_: Throwable) {
+                0
+            }
+        }
     }
 
     private fun saveToDownloads(
