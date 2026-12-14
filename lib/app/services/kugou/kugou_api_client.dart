@@ -72,6 +72,10 @@ class KugouApiClient {
   static const String _qrAppid = '1001';
   static const String _qrSrcAppid = '2919';
   static const String _androidSignKey = 'LnT6xpN3khm36zse0QzvmgTZ3waWdRSA';
+
+  /// 标准版（appid=1005 / clientver=20489）的签名盐。
+  /// 歌单分类那两个接口走的是标准版，用概念版的盐会 20006。
+  static const String _stdSignKey = 'OIlwieks28dk2k092lksi2UIkp';
   static const String _webSignKey = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt';
   static const String _androidUa =
       'Android15-1070-11440-46-0-DiscoveryDRADProtocol-wifi';
@@ -574,6 +578,121 @@ class KugouApiClient {
   }
 
   /// 按标签取歌单。公开目录现在稳定的是年龄：80后 34、90后 35、00后 96。
+  /// 歌单分类树（2026-12-14 补）。
+  ///
+  /// 老的 `mobilecdn /api/v3/tag/list` 只剩「年龄」一组可用，其他组的 children
+  /// 全是空的。这里换到网关的 `/pubsongs/v1/get_tags_by_type`（参考
+  /// MakcRe/KuGouMusicApi），能拿到完整的「场景 / 心情 / 主题 / 语言 / 风格…」
+  /// 及每个分类的 tag_id，拿到的 tag_id 直接当 `categoryid` 给歌单接口用。
+  Future<Map<String, List<({int id, String name})>>> playlistTagGroups() async {
+    await KugouAuth.instance.ensureLoaded();
+    final json = await _gateway(
+      '/pubsongs/v1/get_tags_by_type',
+      method: 'POST',
+      std: true,
+      data: {'tag_type': 'collection', 'tag_id': 0, 'source': 3},
+      headers: {'Content-Type': 'application/json'},
+    );
+    final data = json['data'];
+    if (data is! List) return const {};
+    final out = <String, List<({int id, String name})>>{};
+    for (final g in data.whereType<Map>()) {
+      final group = '${g['tag_name'] ?? ''}'.trim();
+      final sons = g['son'];
+      if (group.isEmpty || sons is! List) continue;
+      final tags = <({int id, String name})>[];
+      for (final s in sons.whereType<Map>()) {
+        final id = int.tryParse('${s['tag_id'] ?? ''}');
+        final name = '${s['tag_name'] ?? ''}'.trim();
+        if (id == null || name.isEmpty) continue;
+        tags.add((id: id, name: name));
+      }
+      if (tags.isNotEmpty) out[group] = tags;
+    }
+    return out;
+  }
+
+  /// 按分类（tag_id）取歌单。走 `/v2/special_recommend`，要带
+  /// `x-router: specialrec.service.kugou.com` 头，返回在 `data.special_list`。
+  Future<List<KugouPlaylist>> specialRecommendPlaylists(
+    int tagId, {
+    int limit = 60,
+  }) async {
+    await KugouAuth.instance.ensureLoaded();
+    final auth = KugouAuth.instance;
+    final out = <KugouPlaylist>[];
+    final seen = <int>{};
+    for (var page = 1; out.length < limit && page <= 20; page++) {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final json = await _gateway(
+        '/v2/special_recommend',
+        method: 'POST',
+        std: true,
+        data: {
+          'appid': _appid,
+          'mid': auth.mid,
+          'clientver': _clientver,
+          'platform': 'android',
+          'clienttime': now,
+          'module_id': 1,
+          'page': page,
+          'pagesize': 30,
+          'key': _md5Hex('$_appid$_stdSignKey$_clientver$now'),
+          'special_recommend': {
+            'withtag': 1,
+            'withsong': 0,
+            'sort': 1,
+            'ugc': 1,
+            'is_selected': 0,
+            'withrecommend': 1,
+            'area_code': 1,
+            'categoryid': tagId,
+          },
+          'req_multi': 1,
+          'retrun_min': 5,
+          'return_special_falg': 1,
+        },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-router': 'specialrec.service.kugou.com',
+        },
+      );
+      final data = json['data'];
+      final list = (data is Map ? data['special_list'] : null) as List?;
+      if (list == null || list.isEmpty) break;
+      var added = 0;
+      for (final item in list.whereType<Map>()) {
+        final id = int.tryParse('${item['specialid'] ?? ''}');
+        final name = '${item['specialname'] ?? ''}'.trim();
+        if (id == null || name.isEmpty || !seen.add(id)) continue;
+        // 封面是模板 URL：http://c1.kgimg.com/custom/{size}/...jpg
+        // 不把 {size} 换掉的话请求到的是字面量 "{size}"，App 里就是「有歌单没封面」。
+        // 别处（榜单/广场/歌手）都做了这步，只有这里漏了。
+        var cover = '${item['imgurl'] ?? ''}'.trim();
+        if (cover.isEmpty) cover = '${item['flexible_cover'] ?? ''}'.trim();
+        if (cover.isEmpty) cover = '${item['img_cover'] ?? ''}'.trim();
+        cover = cover.replaceAll('{size}', '400');
+        out.add(
+          KugouPlaylist(
+            id: id,
+            name: name,
+            coverUrl: cover.isEmpty ? null : cover,
+            trackCount:
+                int.tryParse(
+                  '${item['songcount'] ?? item['song_count'] ?? ''}',
+                ) ??
+                0,
+          ),
+        );
+        added++;
+        if (out.length >= limit) break;
+      }
+      if (added == 0) break;
+    }
+    debugPrint('[Kugou] 分类歌单 $tagId ${out.length} 个');
+    return out;
+  }
+
   Future<List<KugouPlaylist>> categoryPlaylists(
     int categoryId, {
     int limit = 600,
@@ -759,9 +878,7 @@ class KugouApiClient {
       page = end;
     }
     if (!failed && page > 20) complete = true;
-    debugPrint(
-      '[Kugou] 歌单广场 ${result.length} 个（JSON${complete ? '' : '，未完'}）',
-    );
+    debugPrint('[Kugou] 歌单广场 ${result.length} 个（JSON${complete ? '' : '，未完'}）');
     return (items: result, complete: complete);
   }
 
@@ -838,15 +955,15 @@ class KugouApiClient {
   // 参数要按 key 排序拼起来算 MD5 签名，登录后还要带 Cookie。
   // ---------------------------------------------------------------------
 
-  Map<String, String> _baseParams() {
+  Map<String, String> _baseParams({bool std = false}) {
     final auth = KugouAuth.instance;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return {
       'dfid': auth.dfid,
       'mid': auth.mid,
       'uuid': '-',
-      'appid': _gwAppid,
-      'clientver': _gwClientver,
+      'appid': std ? _appid : _gwAppid,
+      'clientver': std ? _clientver : _gwClientver,
       'clienttime': '$now',
       if (auth.isLoggedIn.value) 'token': auth.token,
       if (auth.isLoggedIn.value) 'userid': auth.userId,
@@ -859,8 +976,9 @@ class KugouApiClient {
     Map<String, String> params,
     String body, {
     required bool web,
+    bool std = false,
   }) {
-    final key = web ? _webSignKey : _androidSignKey;
+    final key = web ? _webSignKey : (std ? _stdSignKey : _androidSignKey);
     final sorted = params.keys.toList()..sort();
     final joined = sorted.map((k) => '$k=${params[k]}').join();
     return _md5Hex('$key$joined${web ? '' : body}$key');
@@ -871,6 +989,7 @@ class KugouApiClient {
     String? baseUrl,
     String method = 'GET',
     bool web = false,
+    bool std = false,
     Map<String, String> params = const {},
     Map<String, dynamic>? data,
     String? textBody,
@@ -878,14 +997,14 @@ class KugouApiClient {
     Map<String, String> headers = const {},
   }) async {
     final auth = KugouAuth.instance;
-    final all = _baseParams()..addAll(params);
+    final all = _baseParams(std: std)..addAll(params);
     // 签名要把请求体原文算进去：JSON 是 jsonEncode 的结果，[textBody] 就是它本身
     // （设备注册发的是 base64 文本 —— 以前发原始字节、签名里没有 body，服务端一律 20006）。
     final bodyText = textBody ?? (data == null ? '' : jsonEncode(data));
     final body = textBody != null || data != null
         ? utf8.encode(bodyText)
         : null;
-    all['signature'] = _signature(all, bodyText, web: web);
+    all['signature'] = _signature(all, bodyText, web: web, std: std);
     final query = all.entries
         .map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}')
         .join('&');

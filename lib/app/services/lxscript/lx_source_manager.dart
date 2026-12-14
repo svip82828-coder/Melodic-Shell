@@ -318,16 +318,25 @@ class LxSourceManager {
             _forgetHit(platform, meta.id);
             continue;
           }
-          if (!await linkAlive(url)) {
+          // 有的脚本给的不是直链，而是「包装地址」：咪咕的 listenSong.do 回一段
+          // JSON、某些源回 302/空体。以前这里只做「活不活」判断，JSON 一律当死链
+          // 丢掉 —— 表现就是明明脚本取到地址了，界面还是「无地址」。现在改成
+          // 「要一个能播的地址」：是音频就用；是 JSON 就从里面再解一层。
+          final play = await playableUrl(url);
+          if (play == null) {
             debugPrint(
-              '[LX] ${meta.name} 给的链接打不开（404 / 错误页），丢弃：$platform/$songId',
+              '[LX] ${meta.name} 给的链接播不了（错误页 / 包装地址解不出直链），丢弃：'
+              '$platform/$songId',
             );
             _forgetHit(platform, meta.id);
             continue;
           }
+          if (play != url) {
+            debugPrint('[LX] ${meta.name} 包装地址已解开');
+          }
           debugPrint('[LX] ${meta.name} 命中 $platform/$songId');
           lastHit[platform] = meta.id; // 下次这个平台先问它
-          return url;
+          return play;
         }
         // 秒回「没货」：它不该再占着这个平台的亲和位，让后面的脚本先上。
         _forgetHit(platform, meta.id);
@@ -389,6 +398,82 @@ class LxSourceManager {
   /// 只在**确定是坏的**时候返回 false（404/410/5xx、或回的是网页 / JSON）；
   /// 超时、拿不准的一律放行，交给播放器（慢不等于坏）。
   @visibleForTesting
+  /// 要一个**能直接播**的地址：是音频就原样返回；是 JSON 包装（咪咕
+  /// listenSong.do、各类 /api/url?xx 这类）就从里面解一层再返回；都不是返回 null。
+  ///
+  /// 为什么需要它：脚本很常见地返回一个「跳板地址」而不是直链，比如咪咕那条
+  /// `listenSong.do?copyrightId=...` 回的是 `{"data":{"url":"https://...mp3"}}`。
+  /// 旧逻辑看到 application/json 就当死链丢弃，于是脚本明明有货、界面却「无地址」。
+  static Future<String?> playableUrl(String url, {int depth = 0}) async {
+    if (depth > 2) return null;
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme) return null;
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final req = await client.getUrl(uri).timeout(const Duration(seconds: 6));
+      req.headers.set(HttpHeaders.rangeHeader, 'bytes=0-2047');
+      final resp = await req.close().timeout(const Duration(seconds: 6));
+      final code = resp.statusCode;
+      final mime = resp.headers.contentType?.mimeType ?? '';
+
+      if (code == 404 || code == 410 || code >= 500) return null;
+      // 明显是音频：原样用
+      if (mime.startsWith('audio/') || mime.contains('octet-stream')) {
+        return url;
+      }
+      if (mime.startsWith('video/')) return url;
+
+      // 文本/JSON：读一小段，看里面有没有直链
+      if (mime.startsWith('text/') || mime.contains('json') || mime.isEmpty) {
+        final raw = await resp
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .take(64 * 1024)
+            .join()
+            .timeout(const Duration(seconds: 6));
+        final inner = _audioUrlIn(raw);
+        if (inner == null || inner == url) return null;
+        if (depth < 2) {
+          final again = await playableUrl(inner, depth: depth + 1);
+          if (again != null) return again;
+        }
+        return inner;
+      }
+      // 其它（图片等）不认
+      return null;
+    } on SocketException catch (e) {
+      // 慢 = 放行（播放器自己会重试）；解析不了 / 拒绝连接 = 坏
+      return e.message.toLowerCase().contains('timed out') ? url : null;
+    } catch (_) {
+      return url;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// 从一段文本/JSON 里挑一个最像音频直链的 URL。
+  static String? _audioUrlIn(String raw) {
+    final matches = RegExp('https?://[^\\s"\'<>\\\\]+').allMatches(raw);
+    String? fallback;
+    for (final m in matches) {
+      final u = m.group(0)!;
+      if (RegExp(
+        '\\.(jpe?g|png|gif|webp|svg|ico|css|js|json|html?|txt|xml)(\\?|#|\$)',
+        caseSensitive: false,
+      ).hasMatch(u)) {
+        continue;
+      }
+      if (RegExp(
+        '\\.(mp3|m4a|aac|flac|ape|wav|ogg|opus|wma|dsf|dff|mp4)(\\?|#|\$)',
+        caseSensitive: false,
+      ).hasMatch(u)) {
+        return u;
+      }
+      fallback ??= u.startsWith('http') ? u : null;
+    }
+    return fallback;
+  }
+
   static Future<bool> linkAlive(String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null || !uri.hasScheme) return true;

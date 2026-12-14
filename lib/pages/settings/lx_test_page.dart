@@ -449,7 +449,8 @@ class _LxTestPageState extends State<LxTestPage> {
             children: [
               head('平台', flex: 13),
               for (final n in names) head(n, flex: 9, align: Alignment.center),
-              if (single) head('大小', flex: 10, align: Alignment.centerLeft),
+              if (single)
+                head('大小', flex: 10, align: Alignment.centerLeft),
               head(
                 '格式',
                 flex: 10,

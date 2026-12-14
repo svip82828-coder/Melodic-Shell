@@ -916,7 +916,11 @@ class _HomePageState extends State<HomePage>
           icon: Icons.leaderboard_rounded,
           label: '排行榜',
           accent: const Color(0xFFEC4899),
-          onTap: () => _openSourcePlaylists('排行榜', source.toplists),
+          onTap: () => _openSourcePlaylists(
+            '排行榜',
+            source.toplists,
+            onRefresh: () async => source.reset(),
+          ),
         ),
         HomeShortcutItem(
           icon: Icons.queue_music_rounded,
@@ -927,6 +931,7 @@ class _HomePageState extends State<HomePage>
             () => source.playlists(limit: 600),
             categoriesLoader: source.playlistCategoryGroups,
             categoryLoader: source.playlistsByCategory,
+            onRefresh: () => _resetAndReload(source),
             // 广场一页就一百多 KB，600 个要翻 20 页。等齐了再画会一直转圈，
             // 退出再进又重头打。第一页到了就先显示。
             progressiveLoader: (onPartial) =>
@@ -942,6 +947,7 @@ class _HomePageState extends State<HomePage>
             source.artists,
             categoriesLoader: source.artistCategoryGroups,
             categoryLoader: source.artistsByCategory,
+            onRefresh: () async => source.reset(),
           ),
         ),
         _localShortcut(),
@@ -954,7 +960,11 @@ class _HomePageState extends State<HomePage>
           icon: Icons.leaderboard_rounded,
           label: '排行榜',
           accent: const Color(0xFFEC4899),
-          onTap: () => _openSourcePlaylists('排行榜', source.toplists),
+          onTap: () => _openSourcePlaylists(
+            '排行榜',
+            source.toplists,
+            onRefresh: () async => source.reset(),
+          ),
         ),
         HomeShortcutItem(
           icon: Icons.queue_music_rounded,
@@ -963,13 +973,20 @@ class _HomePageState extends State<HomePage>
           onTap: () => _openSourcePlaylists(
             '${source.label}歌单',
             () => source.playlists(limit: 30),
+            categoriesLoader: source.playlistCategoryGroups,
+            categoryLoader: source.playlistsByCategory,
+            onRefresh: () async => source.reset(),
           ),
         ),
         HomeShortcutItem(
           icon: Icons.people_rounded,
           label: '歌手',
           accent: const Color(0xFF14B8A6),
-          onTap: () => _openSourcePlaylists('歌手', source.artists),
+          onTap: () => _openSourcePlaylists(
+            '歌手',
+            source.artists,
+            onRefresh: () async => source.reset(),
+          ),
         ),
         _localShortcut(),
       ];
@@ -1085,8 +1102,7 @@ class _HomePageState extends State<HomePage>
           onTap: () => _openSourcePlaylists(
             '歌单',
             source.playlistsWithOnline,
-            emptyHint:
-                '前面是飞牛里自己的歌单，后面是音源增强里勾选的在线歌单。',
+            emptyHint: '前面是飞牛里自己的歌单，后面是音源增强里勾选的在线歌单。',
             categoriesLoader: source.playlistCategories,
             categoryLoader: source.onlinePlaylistsByPlatform,
           ),
@@ -1162,6 +1178,12 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+  /// 刷新前清缓存：先 reset，再重新加载（酷狗的分类 id 缓存在 _playlistTagIds 里，
+  /// reset 会把它一起清掉，下次进分类会重新拉）。
+  Future<void> _resetAndReload(KugouSource source) async {
+    source.reset();
+  }
+
   void _openSourcePlaylists(
     String title,
     Future<List<SourcePlaylist>> Function() loader, {
@@ -1170,7 +1192,9 @@ class _HomePageState extends State<HomePage>
     Future<List<SourcePlaylist>> Function(String cat)? categoryLoader,
     Future<List<SourcePlaylist>> Function(
       void Function(List<SourcePlaylist> partial) onPartial,
-    )? progressiveLoader,
+    )?
+    progressiveLoader,
+    Future<void> Function()? onRefresh,
   }) {
     Navigator.of(context).push(
       buildAppPageRoute<void>(
@@ -1181,6 +1205,7 @@ class _HomePageState extends State<HomePage>
           categoriesLoader: categoriesLoader,
           categoryLoader: categoryLoader,
           progressiveLoader: progressiveLoader,
+          onRefresh: onRefresh,
         ),
       ),
     );

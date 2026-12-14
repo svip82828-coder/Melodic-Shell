@@ -476,6 +476,7 @@ class _LxEngine {
       final ms = rawMs is int ? rawMs : (rawMs is num ? rawMs.toInt() : 0);
       final repeat = map['repeat'] == true;
       _jsTimers.remove(id)?.cancel();
+      // 太短的延时（0/负数）给 1ms，避免某些实现里 0 表示「不调度」
       final delay = Duration(milliseconds: ms < 1 ? 1 : ms);
       if (repeat) {
         _jsTimers[id] = Timer.periodic(delay, (_) {
@@ -526,7 +527,7 @@ class _LxEngine {
     final source = uri == null ? null : lianlanMusicSource(uri);
     final host = uri?.host ?? '';
     if (host.isNotEmpty && _hostIsDown(host)) {
-      _resolveHttp(id, 'skip $host', null);
+      _resolveHttp(id, 'skip $host', null, quiet: true);
       return;
     }
     if (source != null) {
@@ -705,7 +706,12 @@ class _LxEngine {
     return true;
   }
 
-  void _resolveHttp(dynamic id, String? err, Object? result) {
+  void _resolveHttp(
+    dynamic id,
+    String? err,
+    Object? result, {
+    bool quiet = false,
+  }) {
     final errJson = err == null ? 'null' : jsonEncode(err);
     final resJson = result == null ? 'null' : jsonEncode(result);
     try {

@@ -361,6 +361,70 @@ class QQApiClient {
   // 歌单
   // ---------------------------------------------------------------------
 
+  /// 歌单分类（热门 / 语种 / 流派 / 主题 / 心情 / 场景 六组）。
+  ///
+  /// 走 c.y.qq.com 的 fcg_get_diss_tag_conf.fcg，免登录、返回结构稳定。
+  /// 每个分类自带 categoryId，取歌单时要用它。实测 6 组共 60+ 个分类。
+  Future<Map<String, List<({String id, String name})>>> playlistTags() async {
+    final json = await _getJson(
+      'https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_diss_tag_conf.fcg'
+      '?format=json&inCharset=utf8&outCharset=utf-8',
+      referer: 'https://y.qq.com/',
+    );
+    final data = json['data'];
+    final cats = (data is Map ? data['categories'] : null) as List?;
+    final out = <String, List<({String id, String name})>>{};
+    for (final g in cats?.whereType<Map>() ?? const <Map>[]) {
+      final group = '${g['categoryGroupName'] ?? ''}'.trim();
+      final items = g['items'] as List?;
+      if (group.isEmpty || items == null) continue;
+      final tags = <({String id, String name})>[];
+      for (final it in items.whereType<Map>()) {
+        final id = '${it['categoryId'] ?? ''}'.trim();
+        final name = '${it['categoryName'] ?? ''}'.trim();
+        if (id.isEmpty || name.isEmpty) continue;
+        tags.add((id: id, name: name));
+      }
+      if (tags.isNotEmpty) out[group] = tags;
+    }
+    return out;
+  }
+
+  /// 按分类取歌单。categoryId 来自 [playlistTags]。
+  ///
+  /// 用 fcg_get_diss_by_tag.fcg（旧的 fcg_get_category_page.fcg 实测回空）。
+  /// sortId：1 默认 / 2 最新 / 3 最热 / 4 评分，这里用 2。
+  Future<List<QQPlaylist>> categoryPlaylists({
+    required String categoryId,
+    int limit = 60,
+  }) async {
+    final json = await _getJson(
+      'https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_diss_by_tag.fcg'
+      '?picmid=1&g_tk=5381&loginUin=0&hostUin=0&format=json&inCharset=utf8'
+      '&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0'
+      '&categoryId=$categoryId&sortId=2&sin=0&ein=${limit - 1}',
+      referer: 'https://y.qq.com/',
+    );
+    final data = json['data'];
+    final list = (data is Map ? data['list'] : null) as List?;
+    final result = <QQPlaylist>[];
+    for (final it in list?.whereType<Map>() ?? const <Map>[]) {
+      final id = int.tryParse('${it['dissid'] ?? ''}');
+      final name = '${it['dissname'] ?? ''}'.trim();
+      if (id == null || name.isEmpty) continue;
+      result.add(
+        QQPlaylist(
+          id: id,
+          name: name,
+          coverUrl: _normalizeImage(it['imgurl']),
+          trackCount: 0,
+        ),
+      );
+      if (result.length >= limit) break;
+    }
+    return result;
+  }
+
   /// 推荐歌单。不需要登录。
   Future<List<QQPlaylist>> recommendPlaylists({int limit = 12}) async {
     // PlaylistSquare/GetRecommendFeed：匿名可用、真分页。旧模块

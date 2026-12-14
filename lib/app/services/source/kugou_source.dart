@@ -111,6 +111,7 @@ class KugouSource implements MusicSource {
     _cloudCache = null;
     _favoriteCache = null;
     _songInflight = null;
+    _playlistTagIds = null;
   }
 
   /// 云端歌单。没登录返回空，调用方据此不渲染。
@@ -210,21 +211,39 @@ class KugouSource implements MusicSource {
     _plazaCache = merged;
   }
 
-  static const List<({int id, String name})> _playlistAges = [
-    (id: 34, name: '80后'),
-    (id: 35, name: '90后'),
-    (id: 96, name: '00后'),
-  ];
+  /// 分类树。走网关 `/pubsongs/v1/get_tags_by_type`（参考 KuGouMusicApi），
+  /// 老的 mobilecdn `tag/list` 只剩「年龄」一组、children 全空，已经不用了。
+  Map<String, String>? _playlistTagIds;
 
-  /// 公开标签只剩年龄这一组。
-  Future<Map<String, List<String>>> playlistCategoryGroups() async => {
-        '年龄': [for (final tag in _playlistAges) tag.name],
-      };
+  Future<Map<String, List<String>>> playlistCategoryGroups() async {
+    try {
+      final groups = await _api.playlistTagGroups();
+      final out = <String, List<String>>{};
+      final ids = <String, String>{};
+      for (final entry in groups.entries) {
+        final names = <String>[];
+        for (final tag in entry.value) {
+          var label = tag.name;
+          if (ids.containsKey(label)) label = '${entry.key}·${tag.name}';
+          ids[label] = '${tag.id}';
+          names.add(label);
+        }
+        if (names.isNotEmpty) out[entry.key] = names;
+      }
+      _playlistTagIds = ids;
+      return out;
+    } on KugouApiException catch (e) {
+      debugPrint('[KugouSource] playlistCategoryGroups error: ${e.message}');
+      return const {};
+    }
+  }
 
   Future<List<SourcePlaylist>> playlistsByCategory(String cat) async {
-    for (final tag in _playlistAges) {
-      if (tag.name != cat) continue;
-      final lists = await _api.categoryPlaylists(tag.id);
+    if (_playlistTagIds == null) await playlistCategoryGroups();
+    final tagId = int.tryParse(_playlistTagIds?[cat] ?? '');
+    if (tagId == null) return playlists(limit: 600);
+    try {
+      final lists = await _api.specialRecommendPlaylists(tagId);
       _rememberPlaza(lists);
       return [
         for (final p in lists)
@@ -235,8 +254,10 @@ class KugouSource implements MusicSource {
             trackCount: p.trackCount,
           ),
       ];
+    } on KugouApiException catch (e) {
+      debugPrint('[KugouSource] playlistsByCategory error: ${e.message}');
+      return const [];
     }
-    return playlists(limit: 600);
   }
 
   /// 新碟上架。免登录。返回的是 [SourcePlaylist]，点进去按专辑取歌。
@@ -279,8 +300,8 @@ class KugouSource implements MusicSource {
       _artists(limit: limit);
 
   Future<Map<String, List<String>>> artistCategoryGroups() async => {
-        '地区': [for (final c in _artistFilters) c.name],
-      };
+    '地区': [for (final c in _artistFilters) c.name],
+  };
 
   Future<List<SourcePlaylist>> artistsByCategory(String cat) {
     for (final filter in _artistFilters) {
@@ -514,21 +535,20 @@ class KugouSource implements MusicSource {
   }
 
   SourcePlaylist _mapPlaylist(KugouPlaylist p) => SourcePlaylist(
-        id: '$id:${p.id}',
-        name: p.name,
-        coverId: p.coverUrl,
-        trackCount: p.trackCount,
-      );
+    id: '$id:${p.id}',
+    name: p.name,
+    coverId: p.coverUrl,
+    trackCount: p.trackCount,
+  );
 
   List<SourcePlaylist> _composePlaylists(
     List<KugouPlaylist> cloud,
     List<KugouPlaylist> plaza,
     int limit,
-  ) =>
-      [
-        for (final p in cloud) _mapPlaylist(p),
-        for (final p in plaza.take(limit)) _mapPlaylist(p),
-      ];
+  ) => [
+    for (final p in cloud) _mapPlaylist(p),
+    for (final p in plaza.take(limit)) _mapPlaylist(p),
+  ];
 
   @override
   Future<List<SourcePlaylist>> playlists({int limit = 10}) =>
@@ -538,8 +558,7 @@ class KugouSource implements MusicSource {
   Future<List<SourcePlaylist>> loadPlaylists(
     void Function(List<SourcePlaylist>) onPartial, {
     int limit = 600,
-  }) =>
-      _loadPlaylists(limit: limit, onPartial: onPartial);
+  }) => _loadPlaylists(limit: limit, onPartial: onPartial);
 
   Future<List<SourcePlaylist>> _loadPlaylists({
     required int limit,
@@ -600,8 +619,9 @@ class KugouSource implements MusicSource {
     int listId,
     void Function(List<SongEntity> songs) onUpdate,
   ) async {
-    List<SongEntity> map(List<KugouSong> songs) =>
-        [for (final s in songs) KugouPlaybackService.toSongEntity(s)];
+    List<SongEntity> map(List<KugouSong> songs) => [
+      for (final s in songs) KugouPlaybackService.toSongEntity(s),
+    ];
 
     final plaza = _plazaCache ?? const <KugouPlaylist>[];
     final albums = _albumCache ?? const <KugouPlaylist>[];

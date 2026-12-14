@@ -31,6 +31,9 @@ class QQSource implements MusicSource {
   /// 登录用户自己的歌单缓存（含「我喜欢」）。
   List<QQPlaylist>? _cloudCache;
 
+  /// 分类名 → categoryId（QQ 取分类歌单要用 id，不是名字）。
+  Map<String, String>? _playlistTagIds;
+
   /// 「我喜欢」歌曲缓存。
   List<SongEntity>? _favoriteCache;
 
@@ -97,6 +100,7 @@ class QQSource implements MusicSource {
     _songCache = null;
     _cloudCache = null;
     _favoriteCache = null;
+    _playlistTagIds = null;
     _artistInfo.clear();
   }
 
@@ -318,6 +322,51 @@ class QQSource implements MusicSource {
       ];
     } on QQApiException catch (e) {
       debugPrint('[QQSource] playlists error: ${e.message}');
+      return const [];
+    }
+  }
+
+  Future<Map<String, List<String>>> playlistCategoryGroups() async {
+    try {
+      final tags = await _api.playlistTags();
+      final groups = <String, List<String>>{};
+      final ids = <String, String>{};
+      for (final entry in tags.entries) {
+        final names = <String>[];
+        for (final tag in entry.value) {
+          var label = tag.name;
+          // 不同组里可能有同名分类（比如「其他」），加组名前缀区分
+          if (ids.containsKey(label)) label = '${entry.key}·${tag.name}';
+          ids[label] = tag.id;
+          names.add(label);
+        }
+        if (names.isNotEmpty) groups[entry.key] = names;
+      }
+      _playlistTagIds = ids;
+      return groups;
+    } on QQApiException catch (e) {
+      debugPrint('[QQSource] playlistCategoryGroups error: ${e.message}');
+      return const {};
+    }
+  }
+
+  Future<List<SourcePlaylist>> playlistsByCategory(String cat) async {
+    if (_playlistTagIds == null) await playlistCategoryGroups();
+    final categoryId = _playlistTagIds?[cat];
+    if (categoryId == null) return const [];
+    try {
+      final lists = await _api.categoryPlaylists(categoryId: categoryId);
+      return [
+        for (final p in lists)
+          SourcePlaylist(
+            id: '$id:${p.id}',
+            name: p.name,
+            coverId: p.coverUrl,
+            trackCount: p.trackCount,
+          ),
+      ];
+    } on QQApiException catch (e) {
+      debugPrint('[QQSource] playlistsByCategory error: ${e.message}');
       return const [];
     }
   }

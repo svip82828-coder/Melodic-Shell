@@ -21,6 +21,7 @@ class SourcePlaylistsPage extends StatefulWidget {
     this.categoriesLoader,
     this.categoryLoader,
     this.progressiveLoader,
+    this.onRefresh,
   });
 
   final String title;
@@ -43,7 +44,12 @@ class SourcePlaylistsPage extends StatefulWidget {
   /// 每多拿到一批就回调一次，页面可以先把第一页画出来，不用等整表。
   final Future<List<SourcePlaylist>> Function(
     void Function(List<SourcePlaylist> partial) onPartial,
-  )? progressiveLoader;
+  )?
+  progressiveLoader;
+
+  /// 点刷新时先调它（用来清源里的缓存）。不给就只是重新调一次 loader ——
+  /// 而酷狗/QQ 的 loader 会直接返回缓存，所以它们的刷新一直「没作用」。
+  final Future<void> Function()? onRefresh;
 
   @override
   State<SourcePlaylistsPage> createState() => _SourcePlaylistsPageState();
@@ -117,6 +123,20 @@ class _SourcePlaylistsPageState extends State<SourcePlaylistsPage> {
     _load();
   }
 
+  /// 刷新：先清缓存再重新加载。
+  Future<void> _refresh() async {
+    final hook = widget.onRefresh;
+    if (hook != null) {
+      try {
+        await hook();
+      } catch (e) {
+        debugPrint('[SourcePlaylistsPage] 刷新前清缓存失败（继续加载）：$e');
+      }
+      if (!mounted) return;
+    }
+    await _load();
+  }
+
   void _open(SourcePlaylist playlist) {
     Navigator.of(context).push(
       buildAppPageRoute<void>(
@@ -149,7 +169,7 @@ class _SourcePlaylistsPageState extends State<SourcePlaylistsPage> {
           IconButton(
             tooltip: '刷新',
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loading ? null : _load,
+            onPressed: _loading ? null : _refresh,
           ),
         ],
       ),
