@@ -107,16 +107,18 @@ class DownloadService {
 
   double? progressOf(String songId) => progress.value[songId];
 
-  /// 某个源实际能选的档位。网易全阶可选；飞牛给原始；酷狗/QQ 走公益源链
-  /// 「最佳可得」一档（取址本就奔最高去，无法真·降档）。
+  /// 某个源下载时可选的音质档位：全平台统一三档
+  /// 标准(128k) / 极高(320k) / 无损(Flac)。（网易 id 走官方 level 名字，
+  /// 其余四源走解灰链音质名；label 是展示文案。）
+  ///
+  /// 飞牛是原始文件，保持「原始音质」一档。
   List<DownloadQualityOption> qualityOptionsFor(SongSource source) {
     switch (source) {
       case SongSource.netease:
         return const [
-          DownloadQualityOption('standard', '标准'),
-          DownloadQualityOption('exhigh', '极高'),
-          DownloadQualityOption('lossless', '无损'),
-          DownloadQualityOption('hires', 'Hi-Res'),
+          DownloadQualityOption('standard', '标准(128k)'),
+          DownloadQualityOption('exhigh', '极高(320k)'),
+          DownloadQualityOption('lossless', '无损(Flac)'),
         ];
       case SongSource.feiniu:
         return const [DownloadQualityOption('original', '原始音质')];
@@ -124,8 +126,31 @@ class DownloadService {
       case SongSource.qq:
       case SongSource.kuwo:
       case SongSource.migu:
-        return const [DownloadQualityOption('best', '最佳可得')];
+        return const [
+          DownloadQualityOption('128k', '标准(128k)'),
+          DownloadQualityOption('320k', '极高(320k)'),
+          DownloadQualityOption('flac', '无损(Flac)'),
+        ];
     }
+  }
+
+  /// 下载选项 id → 解灰链音质名（LX 脚本 / 爱酷 / 聆澜 用这一套）。
+  static String _unblockQuality(String downloadQualityId) {
+    switch (downloadQualityId.trim().toLowerCase()) {
+      case 'standard':
+      case '128k':
+        return '128k';
+      case 'exhigh':
+      case '320k':
+        return '320k';
+      case 'lossless':
+      case 'flac':
+        return 'flac';
+      case 'hires':
+      case 'flac24bit':
+        return 'flac24bit';
+    }
+    return 'flac';
   }
 
   /// 下载暂存目录。
@@ -413,6 +438,7 @@ class DownloadService {
         final unblocked = await UnblockSourceService.instance.resolve(
           platform: 'wy',
           songId: '$neteaseId',
+          quality: _unblockQuality(qualityId),
         );
         if (unblocked != null) {
           // 公益源直链是公开地址，不要带网易 CDN 的 Referer（反而可能被拒）。
@@ -425,19 +451,26 @@ class DownloadService {
         final url = await QQPlaybackService.instance.resolveStreamUrl(
           mid,
           mediaMid: song.audioSpec,
+          quality: qualityId,
         );
         if (url == null) return null;
         return _ResolvedDownload(url, QQPlaybackService.streamHeaders());
       case SongSource.kugou:
         final hash = SongSource.decodeKugou(song.id);
         if (hash == null) return null;
-        final url = await KugouPlaybackService.instance.resolveStreamUrl(hash);
+        final url = await KugouPlaybackService.instance.resolveStreamUrl(
+          hash,
+          quality: qualityId,
+        );
         if (url == null) return null;
         return _ResolvedDownload(url, KugouPlaybackService.streamHeaders());
       case SongSource.kuwo:
         final rid = SongSource.decodeKuwo(song.id);
         if (rid == null) return null;
-        final url = await KuwoPlaybackService.instance.resolveStreamUrl(rid);
+        final url = await KuwoPlaybackService.instance.resolveStreamUrl(
+          rid,
+          quality: qualityId,
+        );
         if (url == null) return null;
         return _ResolvedDownload(url, KuwoPlaybackService.streamHeaders());
       case SongSource.migu:
@@ -446,6 +479,7 @@ class DownloadService {
         final url = await MiguPlaybackService.instance.resolveStreamUrl(
           cid,
           song: song,
+          quality: qualityId,
         );
         if (url == null) return null;
         return _ResolvedDownload(url, MiguPlaybackService.streamHeaders());

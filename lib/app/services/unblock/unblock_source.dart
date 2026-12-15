@@ -93,6 +93,7 @@ class UnblockSourceService {
   static final UnblockSourceService instance = UnblockSourceService._();
 
   static const String _prefsKey = 'unblock.source.config';
+
   /// 2026-12-15：默认音质从 320k 改成 flac 的一次性迁移标记。
   static const String _prefsQualityFlacKey = 'unblock.quality.default.flac';
 
@@ -366,6 +367,7 @@ class UnblockSourceService {
     bool noCopyright = false,
     Future<String?> Function()? ownFetch,
     String ownLabel = '官方',
+    String? quality,
   }) async {
     final url = await resolve(
       platform: platform,
@@ -377,6 +379,7 @@ class UnblockSourceService {
       noCopyright: noCopyright,
       ownFetch: ownFetch,
       ownLabel: ownLabel,
+      quality: quality,
     );
     return (url, url == null ? '' : (_lastSourceLabel ?? ''));
   }
@@ -398,9 +401,14 @@ class UnblockSourceService {
     bool noCopyright = false,
     Future<String?> Function()? ownFetch,
     String ownLabel = '官方',
+    String? quality,
   }) async {
     await load();
     final cfg = config.value;
+    // 下载时选的音质会传进来；不传（播放 / 预取）还是用全局默认音质
+    final q = (quality == null || quality.trim().isEmpty)
+        ? effectiveQuality
+        : quality.trim();
 
     final background = isBackground;
     // 壳子自己不覆盖任何站点，脚本里的源照它自己的逻辑去问。
@@ -424,16 +432,20 @@ class UnblockSourceService {
       songId: songId,
       name: name,
       singer: singer,
-      quality: effectiveQuality,
+      quality: q,
       background: bg,
       hostCovers: hostCovers,
     );
 
-    Future<String?> tryLianlan() =>
-        _requestLianlan(cfg, platform, songId, durationMs: durationMs);
+    Future<String?> tryLianlan() => _requestLianlan(
+      cfg,
+      platform,
+      songId,
+      durationMs: durationMs,
+      quality: q,
+    );
 
-    Future<String?> tryIkun() =>
-        _ikunOnce(platform, songId, effectiveQuality, cfg.ikunKey);
+    Future<String?> tryIkun() => _ikunOnce(platform, songId, q, cfg.ikunKey);
 
     // 一家一家问。拿到地址就停。官方和免费内置源不在这条链上。
     final chain = <(String, Future<String?> Function())>[];
@@ -514,9 +526,15 @@ class UnblockSourceService {
     String platform,
     String songId, {
     int durationMs = 0,
+    String? quality,
   }) async {
     for (var attempt = 1; attempt <= _lianlanSmallUrlRetries; attempt++) {
-      final url = await _requestLianlanOnce(cfg, platform, songId);
+      final url = await _requestLianlanOnce(
+        cfg,
+        platform,
+        songId,
+        quality: quality,
+      );
       if (url == null) return null;
       if (await validateResolvedUrl(url, durationMs: durationMs)) {
         if (attempt > 1) {
@@ -537,8 +555,9 @@ class UnblockSourceService {
   Future<String?> _requestLianlanOnce(
     UnblockSourceConfig cfg,
     String platform,
-    String songId,
-  ) async {
+    String songId, {
+    String? quality,
+  }) async {
     final keys = cfg.apiKeys;
     if (keys.isEmpty) return null;
     final start = _preferredKeyIndex;
@@ -548,6 +567,7 @@ class UnblockSourceService {
         platform: platform,
         songId: songId,
         apiKey: keys[index],
+        quality: quality,
       );
       if (url != null) {
         await _rememberKey(index);
@@ -763,9 +783,14 @@ class UnblockSourceService {
     required String platform,
     required String songId,
     required String apiKey,
+    String? quality,
   }) async {
     await _lianlanThrottle();
-    final lianlanQ = lianlanQuality(effectiveQuality);
+    final lianlanQ = lianlanQuality(
+      (quality == null || quality.trim().isEmpty)
+          ? effectiveQuality
+          : quality.trim(),
+    );
     final url = UnblockSourceConfig.lianlanEndpoint
         .replaceAll('{source}', platform)
         .replaceAll('{id}', songId)

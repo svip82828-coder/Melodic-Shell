@@ -114,33 +114,63 @@ class KugouPlaybackService {
     _active--;
   }
 
-  Future<String?> resolveStreamUrl(String hash, {bool force = false}) async {
+  /// 缓存 key 带上音质：先播过（默认档）再按别的档下载，不能拿到缓存里的那条。
+  static String _qualityKey(String id, String? quality) {
+    final q = (quality ?? '').trim().toLowerCase();
+    return q.isEmpty ? id : '$id|$q';
+  }
+
+  /// 选了 320k / 无损 / Hi-Res 时为 true。
+  static bool _wantsHighQuality(String? quality) {
+    final q = (quality ?? '').trim().toLowerCase();
+    return q == '320k' ||
+        q == 'exhigh' ||
+        q == 'flac' ||
+        q == 'flac24bit' ||
+        q == 'hires' ||
+        q == 'lossless';
+  }
+
+  Future<String?> resolveStreamUrl(
+    String hash, {
+    bool force = false,
+    String? quality,
+  }) async {
+    final key = _qualityKey(hash, quality);
     if (!force) {
-      final cached = _cache[hash];
+      final cached = _cache[key];
       if (cached != null && !cached.isExpired) return cached.url;
-      if (_unresolvable.contains(hash)) return null;
-      final pending = _inflight[hash];
+      if (_unresolvable.contains(key)) return null;
+      final pending = _inflight[key];
       if (pending != null) return pending;
     }
-    final future = _guarded(hash);
-    _inflight[hash] = future;
+    final future = _guarded(hash, key, quality);
+    _inflight[key] = future;
     try {
       return await future;
     } finally {
-      _inflight.remove(hash);
+      _inflight.remove(key);
     }
   }
 
-  Future<String?> _guarded(String hash) async {
+  Future<String?> _guarded(
+    String hash,
+    String cacheKey,
+    String? quality,
+  ) async {
     await _acquire();
     try {
-      return await _resolveOnce(hash);
+      return await _resolveOnce(hash, cacheKey, quality);
     } finally {
       _release();
     }
   }
 
-  Future<String?> _resolveOnce(String hash) async {
+  Future<String?> _resolveOnce(
+    String hash,
+    String cacheKey,
+    String? quality,
+  ) async {
     final meta = _meta[hash];
     // 没有 dfid 时官方取址一律 20018（会员曲按设备+账号发地址），
     // 先补一发再竞速；10 分钟内只补一次，别把风控惹毛。
@@ -164,17 +194,18 @@ class KugouPlaybackService {
         durationMs: meta?.durationMs ?? 0,
         name: meta?.name,
         singer: meta?.singer,
-        ownFetch: officialUseful
+        ownFetch: (officialUseful && !_wantsHighQuality(quality))
             ? () => KugouApiClient.instance.songUrl(
                 hash,
                 albumId: meta?.albumId,
                 albumAudioId: meta?.albumAudioId,
               )
             : null,
+        quality: quality,
       );
       if (url == null) {
         if (!UnblockSourceService.instance.isRateLimited) {
-          _unresolvable.add(hash);
+          _unresolvable.add(cacheKey);
         }
         return null;
       }
@@ -189,7 +220,7 @@ class KugouPlaybackService {
       final secure = url.startsWith('http://')
           ? url.replaceFirst('http://', 'https://')
           : url;
-      _cache[hash] = _ResolvedUrl(secure, DateTime.now());
+      _cache[cacheKey] = _ResolvedUrl(secure, DateTime.now());
       return secure;
     } on KugouApiException catch (e) {
       debugPrint('[Kugou] 取播放地址失败 $hash：${e.message}');

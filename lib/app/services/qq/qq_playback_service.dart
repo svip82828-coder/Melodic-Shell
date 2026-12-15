@@ -99,18 +99,50 @@ class QQPlaybackService {
     }
   }
 
-  Future<String?> resolveStreamUrl(String mid, {String? mediaMid}) {
-    final cached = _cache[mid];
-    if (cached != null && !cached.isExpired) return Future.value(cached.url);
-    if (_unresolvable.contains(mid)) return Future.value(null);
-    final running = _inFlight[mid];
-    if (running != null) return running;
-    final future = _resolveStreamUrl(mid, mediaMid: mediaMid);
-    _inFlight[mid] = future;
-    return future.whenComplete(() => _inFlight.remove(mid));
+  /// 缓存 key 带上音质：先播过（默认档）再按别的档下载，不能拿到缓存里的那条。
+  static String _qualityKey(String id, String? quality) {
+    final q = (quality ?? '').trim().toLowerCase();
+    return q.isEmpty ? id : '$id|$q';
   }
 
-  Future<String?> _resolveStreamUrl(String mid, {String? mediaMid}) async {
+  /// 选了 320k / 无损 / Hi-Res 时为 true。
+  static bool _wantsHighQuality(String? quality) {
+    final q = (quality ?? '').trim().toLowerCase();
+    return q == '320k' ||
+        q == 'exhigh' ||
+        q == 'flac' ||
+        q == 'flac24bit' ||
+        q == 'hires' ||
+        q == 'lossless';
+  }
+
+  Future<String?> resolveStreamUrl(
+    String mid, {
+    String? mediaMid,
+    String? quality,
+  }) {
+    final key = _qualityKey(mid, quality);
+    final cached = _cache[key];
+    if (cached != null && !cached.isExpired) return Future.value(cached.url);
+    if (_unresolvable.contains(key)) return Future.value(null);
+    final running = _inFlight[key];
+    if (running != null) return running;
+    final future = _resolveStreamUrl(
+      mid,
+      mediaMid: mediaMid,
+      quality: quality,
+      cacheKey: key,
+    );
+    _inFlight[key] = future;
+    return future.whenComplete(() => _inFlight.remove(key));
+  }
+
+  Future<String?> _resolveStreamUrl(
+    String mid, {
+    String? mediaMid,
+    String? quality,
+    required String cacheKey,
+  }) async {
     try {
       final hint = _matchHints[mid];
       final (url, label) = await UnblockSourceService.instance.resolveLabeled(
@@ -120,10 +152,15 @@ class QQPlaybackService {
         durationMs: hint?.$2 ?? 0,
         name: _nameHints[mid]?.$1,
         singer: _nameHints[mid]?.$2,
-        ownFetch: () => _verifiedOfficialUrl(mid, mediaMid),
+        // 官方固定 M500（128k）。选了 320k/无损时别让官方 128k 抢答，
+        // 让解灰链（脚本 / CIT …）按档位去取。
+        ownFetch: _wantsHighQuality(quality)
+            ? null
+            : () => _verifiedOfficialUrl(mid, mediaMid),
+        quality: quality,
       );
       if (url == null) {
-        _unresolvable.add(mid);
+        _unresolvable.add(cacheKey);
         return null;
       }
       final sourceLabel = label == '第三方'
@@ -137,7 +174,7 @@ class QQPlaybackService {
       final secure = url.startsWith('http://')
           ? url.replaceFirst('http://', 'https://')
           : url;
-      _cache[mid] = _ResolvedUrl(secure, DateTime.now());
+      _cache[cacheKey] = _ResolvedUrl(secure, DateTime.now());
       return secure;
     } on QQApiException catch (e) {
       debugPrint('[QQ] 取播放地址失败 $mid：${e.message}');

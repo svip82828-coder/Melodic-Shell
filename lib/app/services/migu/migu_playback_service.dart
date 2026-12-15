@@ -77,38 +77,54 @@ class MiguPlaybackService {
 
   /// [song] 给上就先记下它的歌名/歌手 —— 恢复播放 / 直接点播时 _meta 可能是空的，
   /// 没有歌名，按歌名搜酷狗/酷我的兜底就会被跳过（keyword 空直接 return）。
+  /// 缓存 key 带上音质：先播过（默认档）再按别的档下载，不能拿到缓存里的那条。
+  static String _qualityKey(String id, String? quality) {
+    final q = (quality ?? '').trim().toLowerCase();
+    return q.isEmpty ? id : '$id|$q';
+  }
+
   Future<String?> resolveStreamUrl(
     String copyrightId, {
     bool force = false,
     SongEntity? song,
+    String? quality,
   }) async {
     if (song != null) _remember(song, copyrightId);
+    final key = _qualityKey(copyrightId, quality);
     if (!force) {
-      final cached = _cache[copyrightId];
+      final cached = _cache[key];
       if (cached != null && !cached.isExpired) return cached.url;
-      if (_unresolvable.contains(copyrightId)) return null;
-      final pending = _inflight[copyrightId];
+      if (_unresolvable.contains(key)) return null;
+      final pending = _inflight[key];
       if (pending != null) return pending;
     }
-    final future = _guarded(copyrightId);
-    _inflight[copyrightId] = future;
+    final future = _guarded(copyrightId, key, quality);
+    _inflight[key] = future;
     try {
       return await future;
     } finally {
-      _inflight.remove(copyrightId);
+      _inflight.remove(key);
     }
   }
 
-  Future<String?> _guarded(String copyrightId) async {
+  Future<String?> _guarded(
+    String copyrightId,
+    String cacheKey,
+    String? quality,
+  ) async {
     await _acquire();
     try {
-      return await _resolveOnce(copyrightId);
+      return await _resolveOnce(copyrightId, cacheKey, quality);
     } finally {
       _release();
     }
   }
 
-  Future<String?> _resolveOnce(String copyrightId) async {
+  Future<String?> _resolveOnce(
+    String copyrightId,
+    String cacheKey,
+    String? quality,
+  ) async {
     final meta = _meta[copyrightId];
     String? url;
     try {
@@ -121,6 +137,7 @@ class MiguPlaybackService {
         durationMs: meta?.durationMs ?? 0,
         name: meta?.name,
         singer: meta?.singer,
+        quality: quality,
       );
       if (url != null && url.isNotEmpty) {
         PlaybackLogService.instance.log(
@@ -134,14 +151,14 @@ class MiguPlaybackService {
     }
     if (url == null || url.isEmpty) {
       if (!UnblockSourceService.instance.isRateLimited) {
-        _unresolvable.add(copyrightId);
+        _unresolvable.add(cacheKey);
       }
       return null;
     }
     final secure = url.startsWith('http://')
         ? url.replaceFirst('http://', 'https://')
         : url;
-    _cache[copyrightId] = _Resolved(secure, DateTime.now());
+    _cache[cacheKey] = _Resolved(secure, DateTime.now());
     return secure;
   }
 

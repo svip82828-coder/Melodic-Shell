@@ -80,48 +80,67 @@ class KuwoPlaybackService {
     _active--;
   }
 
-  Future<String?> resolveStreamUrl(String rid, {bool force = false}) async {
+  /// 缓存 key 带上音质：先播过（默认档）再按别的档下载，不能拿到缓存里的那条。
+  static String _qualityKey(String id, String? quality) {
+    final q = (quality ?? '').trim().toLowerCase();
+    return q.isEmpty ? id : '$id|$q';
+  }
+
+  Future<String?> resolveStreamUrl(
+    String rid, {
+    bool force = false,
+    String? quality,
+  }) async {
+    final key = _qualityKey(rid, quality);
     if (!force) {
-      final cached = _cache[rid];
+      final cached = _cache[key];
       if (cached != null && !cached.isExpired) return cached.url;
-      if (_unresolvable.contains(rid)) return null;
-      final pending = _inflight[rid];
+      if (_unresolvable.contains(key)) return null;
+      final pending = _inflight[key];
       if (pending != null) return pending;
     }
-    final future = _guarded(rid);
-    _inflight[rid] = future;
+    final future = _guarded(rid, key, quality);
+    _inflight[key] = future;
     try {
       return await future;
     } finally {
-      _inflight.remove(rid);
+      _inflight.remove(key);
     }
   }
 
-  Future<String?> _guarded(String rid) async {
+  Future<String?> _guarded(String rid, String cacheKey, String? quality) async {
     await _acquire();
     try {
-      return await _resolveOnce(rid);
+      return await _resolveOnce(rid, cacheKey, quality);
     } finally {
       _release();
     }
   }
 
-  Future<String?> _resolveOnce(String rid) async {
+  Future<String?> _resolveOnce(
+    String rid,
+    String cacheKey,
+    String? quality,
+  ) async {
     final meta = _meta[rid];
-    final quality = UnblockSourceService.instance.config.value.quality;
+    final q = (quality == null || quality.trim().isEmpty)
+        ? UnblockSourceService.instance.config.value.quality
+        : quality.trim();
     String? url;
     try {
       // 海棠按 rid 是酷我自家，先给它 1.2 秒，再换别的平台互抢。
-      final (resolved, label) = await UnblockSourceService.instance.resolveLabeled(
-        platform: 'kw',
-        songId: rid,
-        keyword: meta?.keyword,
-        durationMs: meta?.durationMs ?? 0,
-        name: meta?.name,
-        singer: meta?.singer,
-        ownFetch: () => _viaHaitangw(rid, quality),
-        ownLabel: '海棠',
-      );
+      final (resolved, label) = await UnblockSourceService.instance
+          .resolveLabeled(
+            platform: 'kw',
+            songId: rid,
+            keyword: meta?.keyword,
+            durationMs: meta?.durationMs ?? 0,
+            name: meta?.name,
+            singer: meta?.singer,
+            ownFetch: () => _viaHaitangw(rid, q),
+            ownLabel: '海棠',
+            quality: q,
+          );
       url = resolved;
       if (url != null && url.isNotEmpty) {
         final sourceLabel = label == '第三方'
@@ -138,7 +157,7 @@ class KuwoPlaybackService {
     }
     if (url == null || url.isEmpty) {
       if (!UnblockSourceService.instance.isRateLimited) {
-        _unresolvable.add(rid);
+        _unresolvable.add(cacheKey);
       }
       return null;
     }
@@ -146,7 +165,7 @@ class KuwoPlaybackService {
     // https 后，mpv 的 mbedtls 握手会被对端直接关掉（-0x7280 CONN_EOF），
     // 接着报 Failed to recognize file format。Android 已允许明文，
     // kuwo.cn 在 iOS ATS 例外里；mpv 自己走 mbedtls，不经过系统明文限制。
-    _cache[rid] = _Resolved(url, DateTime.now());
+    _cache[cacheKey] = _Resolved(url, DateTime.now());
     return url;
   }
 
