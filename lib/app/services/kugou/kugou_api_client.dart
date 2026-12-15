@@ -148,13 +148,35 @@ class KugouApiClient {
   Future<List<KugouSong>> searchSongs(String keyword, {int limit = 30}) async {
     final query = keyword.trim();
     if (query.isEmpty) return const [];
-    final json = await _getJson(
-      'https://mobilecdn.kugou.com/api/v3/search/song'
-      '?format=json&keyword=${Uri.encodeQueryComponent(query)}'
-      '&page=1&pagesize=$limit',
-    );
-    final info = _at(json, ['data', 'info']) as List?;
-    return _toSongs(info);
+    // mobilecdn 的 pagesize 封顶 30（传 50 也只回 30），要更多只能自己翻页：
+    // 2026-12-15 实测 page=1/2 各 30 条、无重复。
+    const pageSize = 30;
+    final out = <KugouSong>[];
+    final seen = <String>{};
+    final pages = (limit + pageSize - 1) ~/ pageSize;
+    for (var page = 1; page <= pages; page++) {
+      final Map<String, dynamic> json;
+      try {
+        json = await _getJson(
+          'https://mobilecdn.kugou.com/api/v3/search/song'
+          '?format=json&keyword=${Uri.encodeQueryComponent(query)}'
+          '&page=$page&pagesize=$pageSize',
+        );
+      } on KugouApiException {
+        // 第 2 页之后失败就拿着已有的回去，别把整次搜索搞没
+        if (page == 1) rethrow;
+        break;
+      }
+      final info = _at(json, ['data', 'info']) as List?;
+      final songs = _toSongs(info);
+      for (final s in songs) {
+        if (out.length >= limit) break;
+        final key = s.hash.isNotEmpty ? s.hash : '${s.name}|${s.artists}';
+        if (seen.add(key)) out.add(s);
+      }
+      if (songs.length < pageSize || out.length >= limit) break;
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------------

@@ -55,31 +55,50 @@ class MiguApiClient {
   Future<List<MiguSong>> search(String keyword, {int limit = 30}) async {
     final kw = keyword.trim();
     if (kw.isEmpty) return const [];
+    // search_all.do 的 pageSize 封顶 20（传 50/100 都只回 20），要更多只能翻页：
+    // 2026-12-15 实测 pageNo=1/2/3 各 20 条、无重复。
+    const pageSize = 20;
+    final out = <MiguSong>[];
+    final seen = <String>{};
+    final pages = (limit + pageSize - 1) ~/ pageSize;
     try {
-      final res = await _dio.get<dynamic>(
-        'https://pd.musicapp.migu.cn/MIGUM2.0/v1.0/content/search_all.do',
-        queryParameters: {
-          'ua': 'Android_migu',
-          'version': '5.0.1',
-          'pageNo': 1,
-          'pageSize': limit,
-          'searchSwitch': '{"song":1}',
-          'text': kw,
-        },
-        options: Options(headers: _headers),
-      );
-      final json = _decode(res.data);
-      if (json is! Map || json['code'] != '000000') {
-        debugPrint('[Migu] 搜索 code=${json is Map ? json['code'] : '?'}');
-        return const [];
+      for (var pageNo = 1; pageNo <= pages; pageNo++) {
+        final res = await _dio.get<dynamic>(
+          'https://pd.musicapp.migu.cn/MIGUM2.0/v1.0/content/search_all.do',
+          queryParameters: {
+            'ua': 'Android_migu',
+            'version': '5.0.1',
+            'pageNo': pageNo,
+            'pageSize': pageSize,
+            'searchSwitch': '{"song":1}',
+            'text': kw,
+          },
+          options: Options(headers: _headers),
+        );
+        final json = _decode(res.data);
+        if (json is! Map || json['code'] != '000000') {
+          if (pageNo == 1) {
+            debugPrint('[Migu] 搜索 code=${json is Map ? json['code'] : '?'}');
+          }
+          break;
+        }
+        final result = (json['songResultData'] is Map)
+            ? (json['songResultData'] as Map)['result']
+            : null;
+        final songs = _parseList(result);
+        for (final s in songs) {
+          if (out.length >= limit) break;
+          final key = s.copyrightId.isNotEmpty
+              ? s.copyrightId
+              : '${s.contentId}|${s.name}';
+          if (seen.add(key)) out.add(s);
+        }
+        if (songs.length < pageSize || out.length >= limit) break;
       }
-      final result = (json['songResultData'] is Map)
-          ? (json['songResultData'] as Map)['result']
-          : null;
-      return _parseList(result);
+      return out;
     } catch (e) {
       debugPrint('[Migu] 搜索异常：$e');
-      return const [];
+      return out;
     }
   }
 

@@ -407,8 +407,15 @@ class KuwoSource implements MusicSource {
   @override
   Future<List<SongEntity>> search(String keyword, {int limit = 30}) async {
     try {
-      final songs = await _api.search(keyword, limit: limit);
-      return [for (final s in songs) KuwoPlaybackService.toSongEntity(s)];
+      // 多拉 10 条：没封面的（UGC 歌既没专辑图也没歌手图，搜「晴天」有 3 条）
+      // 直接丢掉，丢完还能凑够 limit 条。
+      final songs = await _api.search(keyword, limit: limit + 10);
+      final kept = [
+        for (final s in songs)
+          if ((s.coverUrl ?? '').isNotEmpty)
+            KuwoPlaybackService.toSongEntity(s),
+      ];
+      return kept.length > limit ? kept.sublist(0, limit) : kept;
     } catch (e) {
       lastError = '搜索失败：$e';
       debugPrint('[KuwoSource] search error: $e');

@@ -706,19 +706,31 @@ class KuwoApiClient {
 
   Future<List<KuwoSong>> _searchRs(String keyword, int limit) async {
     final query = Uri.encodeQueryComponent(keyword);
+    // 2026-12-15：原来用 stype=comprehensive&correct=1（综合搜索），搜「慌啥子嘛」
+    // 只回 7 条（musicpage.abslist 就 7 条）。换成酷我 App / 洛雪同款搜歌参数
+    // （ft=music + kwplayer_ar 版本号等），同一接口 total 1621、前 50 条齐全。
     final res = await _dio.get<dynamic>(
-      'https://search.kuwo.cn/r.s?&correct=1&vipver=1&stype=comprehensive'
-      '&encoding=utf8&rformat=json&mobi=1&show_copyright_off=1'
-      '&searchapi=6&pn=0&rn=$limit&all=$query',
+      'https://search.kuwo.cn/r.s?client=kt&all=$query&pn=0&rn=$limit'
+      '&uid=794762570&ver=kwplayer_ar_9.2.2.1&vipver=1'
+      '&show_copyright_off=1&newver=1&ft=music&cluster=0&strategy=2012'
+      '&encoding=utf8&rformat=json&vermerge=1&mobi=1&issubtitle=1',
     );
     final json = _decode(res.data);
     if (json is! Map) return const [];
-    final content = json['content'];
-    if (content is! List || content.length < 2) return const [];
-    final page = content[1];
-    final abslist = (page is Map ? page['musicpage'] : null);
-    final list = (abslist is Map ? abslist['abslist'] : null);
-    if (list is! List) return const [];
+    // 新参数回顶层 abslist；老的 content[1].musicpage.abslist 也兼容着
+    List? list;
+    if (json['abslist'] is List) {
+      list = json['abslist'] as List;
+    } else {
+      final content = json['content'];
+      if (content is List && content.length >= 2) {
+        final page = content[1];
+        final musicpage = page is Map ? page['musicpage'] : null;
+        final abslist = musicpage is Map ? musicpage['abslist'] : null;
+        if (abslist is List) list = abslist;
+      }
+    }
+    if (list == null) return const [];
     final out = <KuwoSong>[];
     for (final item in list) {
       if (item is! Map) continue;
@@ -726,7 +738,21 @@ class KuwoApiClient {
       final rid = ridRaw.split('_').last;
       if (rid.isEmpty) continue;
       final durSec = int.tryParse('${item['DURATION'] ?? ''}') ?? 0;
-      final pic = (item['web_albumpic_short'] ?? '').toString();
+      final pic = (item['web_albumpic_short'] ?? '').toString().trim();
+      final artistPic = (item['web_artistpic_short'] ?? '').toString().trim();
+      // web_albumpic_short 形如 "120/xx/xx/xxx.jpg"，开头那段是尺寸，换成 500 取大图。
+      // 有些歌没专辑封面（ALBUMID=0，搜「晴天」50 条里 23 条），用酷我给的同一条
+      // 歌手头像（starheads，同样是 "120/..." 的写法）兜底，别让列表空着。
+      String? coverUrl;
+      if (pic.isNotEmpty) {
+        coverUrl =
+            'https://img1.kuwo.cn/star/albumcover/'
+            '${pic.replaceFirst(RegExp(r'^\d+/'), '500/')}';
+      } else if (artistPic.isNotEmpty) {
+        coverUrl =
+            'https://img2.kuwo.cn/star/starheads/'
+            '${artistPic.replaceFirst(RegExp(r'^\d+/'), '500/')}';
+      }
       out.add(
         KuwoSong(
           rid: rid,
@@ -737,12 +763,7 @@ class KuwoApiClient {
               .trim(),
           album: (item['ALBUM'] ?? '').toString().trim(),
           durationMs: durSec * 1000,
-          coverUrl: pic.isEmpty
-              ? null
-              // web_albumpic_short 形如 "120/xx/xx/xxx.jpg"，开头那段是尺寸，
-              // 换成 500 取大图（否则 120 缩略图放大很糊）。
-              : 'https://img1.kuwo.cn/star/albumcover/'
-                    '${pic.replaceFirst(RegExp(r'^\d+/'), '500/')}',
+          coverUrl: coverUrl,
           isVip: false,
         ),
       );

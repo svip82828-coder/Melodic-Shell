@@ -163,11 +163,14 @@ class QQApiClient {
   Future<List<QQSong>> searchSongs(String keyword, {int limit = 30}) async {
     final query = keyword.trim();
     if (query.isEmpty) return const [];
+    // 多拉 10 条：下面会丢掉「封面拿不到」的歌（UGC 歌没专辑图、歌手头像也 404），
+    // 丢掉之后还能凑够 limit 条（2026-12-15 用户要求：拿不到封面的丢掉）。
+    final fetch = limit + 10;
+    var raw = const <QQSong>[];
     if (!_legacySearchDown) {
       try {
-        final songs = await _searchViaClient(query, limit: limit);
-        if (songs.isNotEmpty) return songs;
-        debugPrint('[QQ] 老接口搜索为空，换 musicu 再试');
+        raw = await _searchViaClient(query, limit: fetch);
+        if (raw.isEmpty) debugPrint('[QQ] 老接口搜索为空，换 musicu 再试');
       } on QQApiException catch (e) {
         if (e.code != null && e.code! >= 500) {
           _legacySearchDown = true;
@@ -177,7 +180,57 @@ class QQApiClient {
         }
       }
     }
-    return _searchViaMusicu(query, limit: limit);
+    if (raw.isEmpty) {
+      raw = await _searchViaMusicu(query, limit: fetch);
+    }
+    final kept = await _dropCoverless(raw);
+    return kept.length > limit ? kept.sublist(0, limit) : kept;
+  }
+
+  /// 丢掉封面拿不到的歌：没有封面地址的，以及无专辑图只能退歌手头像、
+  /// 但头像本身 404 的（搜「晴天」QQ 50 条里有 2 条 UGC 歌手是这样）。
+  /// 头像 URL 只对没专辑图的歌做 HEAD 检查，最多 10 个并发，失败按「留着」算。
+  Future<List<QQSong>> _dropCoverless(List<QQSong> songs) async {
+    if (songs.isEmpty) return songs;
+    final needCheck = <String>{};
+    for (final s in songs) {
+      final url = s.coverUrl;
+      if (url == null || url.isEmpty) continue;
+      if ((s.albumMid ?? '').isEmpty) needCheck.add(url);
+    }
+    final ok = <String, bool>{};
+    if (needCheck.isNotEmpty) {
+      final urls = needCheck.toList();
+      final results = await Future.wait([for (final u in urls) _coverUrlOk(u)]);
+      for (var i = 0; i < urls.length; i++) {
+        ok[urls[i]] = results[i];
+      }
+    }
+    return [
+      for (final s in songs)
+        if ((s.coverUrl ?? '').isNotEmpty &&
+            ((s.albumMid ?? '').isNotEmpty || (ok[s.coverUrl] ?? true)))
+          s,
+    ];
+  }
+
+  /// HEAD 一下图片地址是不是 200；网络异常返回 true（宁可留着也别误删）。
+  Future<bool> _coverUrlOk(String url) async {
+    try {
+      final res = await _dio.head<String>(
+        url,
+        options: Options(
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+          headers: {'Referer': 'https://y.qq.com/'},
+        ),
+      );
+      final code = res.statusCode ?? 0;
+      if (code == 0) return true;
+      return code == 200;
+    } catch (_) {
+      return true;
+    }
   }
 
   Future<List<QQSong>> _searchViaClient(
@@ -191,20 +244,41 @@ class QQApiClient {
     //
     // `new_json=1` 让 singer 从单个对象变成数组，歌手名和 mid 都能拿到；
     // 其余字段仍是老名字（songname / songmid / albummid），模型两套都认。
-    final json = await _getJson(
-      'https://c.y.qq.com/soso/fcgi-bin/search_cp'
-      '?format=json&new_json=1'
-      '&w=${Uri.encodeQueryComponent(keyword)}'
-      '&n=$limit&p=1&t=0'
-      '&ct=24&qqmusic_ver=1298&remoteplace=txt.yqq.center'
-      '&aggr=1&cr=1&catZhida=1&lossless=0&flag_qc=0'
-      '&g_tk=5381&loginUin=0&hostUin=0'
-      '&inCharset=utf8&outCharset=utf-8&notice=0'
-      '&platform=yqq.json&needNewCode=0',
-      referer: 'https://y.qq.com/portal/search.html',
-    );
-    final list = _at(json, ['data', 'song', 'list']) as List?;
-    return _toSongs(list);
+    // 2026-12-15：`n` 封顶 30（传 50 也只回 30；total 600），要更多只能按 p 翻页。
+    // 实测第 1/2 页之间有 1 个重复，按 mid 去重。
+    const pageSize = 30;
+    final out = <QQSong>[];
+    final seen = <String>{};
+    final pages = (limit + pageSize - 1) ~/ pageSize;
+    for (var page = 1; page <= pages; page++) {
+      final Map<String, dynamic> json;
+      try {
+        json = await _getJson(
+          'https://c.y.qq.com/soso/fcgi-bin/search_cp'
+          '?format=json&new_json=1'
+          '&w=${Uri.encodeQueryComponent(keyword)}'
+          '&n=$pageSize&p=$page&t=0'
+          '&ct=24&qqmusic_ver=1298&remoteplace=txt.yqq.center'
+          '&aggr=1&cr=1&catZhida=1&lossless=0&flag_qc=0'
+          '&g_tk=5381&loginUin=0&hostUin=0'
+          '&inCharset=utf8&outCharset=utf-8&notice=0'
+          '&platform=yqq.json&needNewCode=0',
+          referer: 'https://y.qq.com/portal/search.html',
+        );
+      } on QQApiException {
+        if (page == 1) rethrow;
+        break;
+      }
+      final list = _at(json, ['data', 'song', 'list']) as List?;
+      final songs = _toSongs(list);
+      for (final s in songs) {
+        if (out.length >= limit) break;
+        final key = s.mid.isNotEmpty ? s.mid : '${s.songId}';
+        if (seen.add(key)) out.add(s);
+      }
+      if (songs.length < pageSize || out.length >= limit) break;
+    }
+    return out;
   }
 
   Future<List<QQSong>> _searchViaMusicu(

@@ -48,8 +48,17 @@ class QQSong {
   /// 封面直链。QQ 的图是公网可访问的，和网易云一样直接当 coverId 存。
   String? get coverUrl {
     final mid = albumMid;
-    if (mid == null || mid.isEmpty) return null;
-    return 'https://y.gtimg.cn/music/photo_new/T002R500x500M000$mid.jpg';
+    if (mid != null && mid.isNotEmpty) {
+      return 'https://y.gtimg.cn/music/photo_new/T002R500x500M000$mid.jpg';
+    }
+    // 有些 UGC / 没收录专辑的歌 albummid 为空（搜「晴天」50 条里 9 条），
+    // 退一步用歌手头像（T001，和专辑图同一套地址），别让列表空着。
+    for (final s in singers) {
+      if (s.mid.isNotEmpty) {
+        return 'https://y.gtimg.cn/music/photo_new/T001R500x500M000${s.mid}.jpg';
+      }
+    }
+    return null;
   }
 
   static QQSong? fromJson(Map<String, dynamic> json) {
