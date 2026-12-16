@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lpinyin/lpinyin.dart';
 
 import '../../state/song_source.dart';
 import '../../state/song_state.dart';
@@ -254,8 +255,12 @@ class MiguSource implements MusicSource {
     ];
   }
 
-  /// 歌手分类标签 → tab（`huayu-nan` 这种）。
-  Map<String, String>? _artistTabs;
+  /// 分类名 → 组成它的 tab 列表（地区 = 男+女+组合；性别 = 华语+欧美+日韩）。
+  Map<String, List<String>>? _artistTabs;
+
+  /// 字母索引缓存（A–Z / # → 歌手），首次点字母时把 9 个 tab 全拉下来按拼音
+  /// 首字母分好组。
+  Map<String, List<SourcePlaylist>>? _artistLetterCache;
 
   /// 歌手索引列表缓存（tab → 歌手列表）。索引一次给全（华语男 1398 个、约 400KB），
   /// 「全部」和分类都要用，缓存在内存里避免来回拉。
@@ -272,32 +277,100 @@ class MiguSource implements MusicSource {
     return list;
   }
 
-  /// 歌手分类：华语 / 欧美 / 日韩 × 男 / 女 / 组合（9 组，来自咪咕歌手索引）。
-  /// 2026-12-15 补——之前歌手页只有写死的 20 个名字。
+  /// 歌手分类：地区（华语 / 欧美 / 日韩）+ 性别（男 / 女 / 组合）。
+  /// 咪咕歌手索引接口只有 9 个「地区×性别」格子（huayu-nan 这种）；之前是按格子
+  /// 分组，现在拆成两个维度，点「地区」合并该地区的男/女/组合，点「性别」合并
+  /// 三个地区的该性别 —— 和 QQ 的筛法一致。
   Future<Map<String, List<String>>> artistCategoryGroups() async {
     final tabs = await _api.singerIndexTabs();
     if (tabs.isEmpty) return const {};
-    final groups = <String, List<String>>{};
-    final map = <String, String>{};
+    final regions = <String>[];
+    final sexes = <String>[];
+    final tabsOf = <String, List<String>>{};
     for (final t in tabs) {
-      final label = t.group.isEmpty ? t.name : '${t.group}·${t.name}';
-      map[label] = t.tab;
-      groups.putIfAbsent(t.group.isEmpty ? '歌手' : t.group, () => []).add(label);
+      final region = t.group.trim();
+      final sex = t.name.trim();
+      if (region.isNotEmpty && !regions.contains(region)) regions.add(region);
+      if (sex.isNotEmpty && !sexes.contains(sex)) sexes.add(sex);
+      if (region.isNotEmpty) {
+        tabsOf.putIfAbsent(region, () => []).add(t.tab);
+      }
+      if (sex.isNotEmpty) tabsOf.putIfAbsent(sex, () => []).add(t.tab);
     }
-    _artistTabs = map;
+    final groups = <String, List<String>>{};
+    if (regions.isNotEmpty) groups['地区'] = regions;
+    if (sexes.isNotEmpty) groups['性别'] = sexes;
+    groups['字母'] = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), '#'];
+    _artistTabs = tabsOf;
     return groups;
   }
 
-  /// 按分类拉歌手（一次给全，点进去走 mgs/歌手 id → 该歌手歌曲）。
+  /// 名字首字母（中文按拼音，英文按首字母；其它归 #）。
+  static String _initialOf(String name) {
+    final n = name.trim();
+    if (n.isEmpty) return '#';
+    // 英文/数字名字直接用首字符；中文走拼音。
+    final c0 = n[0].toUpperCase();
+    if (RegExp(r'^[A-Z]$').hasMatch(c0)) return c0;
+    try {
+      final py = PinyinHelper.getPinyin(
+        n,
+        separator: '',
+        format: PinyinFormat.WITHOUT_TONE,
+      );
+      if (py.isNotEmpty) {
+        final ch = py[0].toUpperCase();
+        if (RegExp(r'^[A-Z]$').hasMatch(ch)) return ch;
+      }
+    } catch (_) {}
+    return '#';
+  }
+
+  Future<Map<String, List<SourcePlaylist>>> _letterIndex() async {
+    final cached = _artistLetterCache;
+    if (cached != null) return cached;
+    final tabs = await _api.singerIndexTabs();
+    final tabIds = <String>{for (final t in tabs) t.tab};
+    final lists = await Future.wait([
+      for (final tab in tabIds) _singerList(tab),
+    ]);
+    final byLetter = <String, List<SourcePlaylist>>{};
+    final seen = <String>{};
+    for (final list in lists) {
+      for (final s in list) {
+        if (!seen.add(s.id)) continue;
+        final letter = _initialOf(s.name);
+        byLetter
+            .putIfAbsent(letter, () => [])
+            .add(
+              SourcePlaylist(id: 'mga:${s.id}', name: s.name, coverId: s.pic),
+            );
+      }
+    }
+    return _artistLetterCache = byLetter;
+  }
+
+  /// 按分类拉歌手（合并该分类的 tab，去重；一次给全，点进去走 mgs/歌手 id）。
   Future<List<SourcePlaylist>> artistsByCategory(String cat) async {
     if (_artistTabs == null) await artistCategoryGroups();
-    final tab = _artistTabs?[cat];
-    if (tab == null) return const [];
-    final list = await _singerList(tab);
-    return [
-      for (final s in list)
-        SourcePlaylist(id: 'mga:${s.id}', name: s.name, coverId: s.pic),
-    ];
+    if (RegExp(r'^[A-Z#]$').hasMatch(cat)) {
+      final index = await _letterIndex();
+      return index[cat] ?? const [];
+    }
+    final tabs = _artistTabs?[cat] ?? const <String>[];
+    if (tabs.isEmpty) return const [];
+    final lists = await Future.wait([for (final t in tabs) _singerList(t)]);
+    final seen = <String>{};
+    final out = <SourcePlaylist>[];
+    for (final list in lists) {
+      for (final s in list) {
+        if (!seen.add(s.id)) continue;
+        out.add(
+          SourcePlaylist(id: 'mga:${s.id}', name: s.name, coverId: s.pic),
+        );
+      }
+    }
+    return out;
   }
 
   /// 热门歌手（首页「歌手」入口）。点进去是该歌手的歌（搜索，带封面）。
@@ -463,6 +536,7 @@ class MiguSource implements MusicSource {
     _hotCache = null;
     _hotInflight = null;
     _artistTabs = null;
+    _artistLetterCache = null;
     _singerListCache.clear();
   }
 }

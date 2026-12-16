@@ -168,7 +168,7 @@ class KugouApiClient {
         break;
       }
       final info = _at(json, ['data', 'info']) as List?;
-      final songs = _toSongs(info);
+      final songs = await _toSongsWithAlbumNames(info);
       for (final s in songs) {
         if (out.length >= limit) break;
         final key = s.hash.isNotEmpty ? s.hash : '${s.name}|${s.artists}';
@@ -274,7 +274,9 @@ class KugouApiClient {
       'https://mobilecdn.kugou.com/api/v3/album/song'
       '?albumid=$albumId&page=1&pagesize=$limit',
     );
-    final songs = _toSongs(_at(json, ['data', 'info']) as List?);
+    final songs = await _toSongsWithAlbumNames(
+      _at(json, ['data', 'info']) as List?,
+    );
     debugPrint('[Kugou] 专辑 $albumId 取到 ${songs.length} 首');
     return songs;
   }
@@ -324,6 +326,54 @@ class KugouApiClient {
     return result;
   }
 
+  /// 歌手索引（网关 /ocean/v6/singer/list）：返回按字母分组的结果
+  /// （「热门」/ A–Z / #）。[type] 地区、[sextype] 性别 都生效；[hotsize] 是
+  /// 「热门」组的人数上限。每组是歌手（singerid / singername / imgurl）。
+  Future<Map<String, List<KugouPlaylist>>> singerIndex({
+    int type = 0,
+    int sextype = 0,
+    int hotsize = 200,
+  }) async {
+    await KugouAuth.instance.ensureLoaded();
+    final json = await _gateway(
+      '/ocean/v6/singer/list',
+      params: {
+        'hotsize': '$hotsize',
+        'musician': '0',
+        'sextype': '$sextype',
+        'showtype': '2',
+        'type': '$type',
+      },
+    );
+    final data = json['data'];
+    final info = data is Map ? data['info'] : null;
+    final out = <String, List<KugouPlaylist>>{};
+    if (info is! List) return out;
+    for (final g in info.whereType<Map>()) {
+      final title = '${g['title'] ?? ''}'.trim();
+      final singers = g['singer'];
+      if (title.isEmpty || singers is! List) continue;
+      final list = <KugouPlaylist>[];
+      for (final item in singers.whereType<Map>()) {
+        final sid = (item['singerid'] as num?)?.toInt();
+        final name = '${item['singername'] ?? ''}'.trim();
+        if (sid == null || name.isEmpty) continue;
+        var cover = '${item['imgurl'] ?? ''}'.trim();
+        cover = cover.replaceAll('{size}', '400');
+        list.add(
+          KugouPlaylist(
+            id: sid,
+            name: name,
+            coverUrl: cover.isEmpty ? null : cover,
+            trackCount: 0,
+          ),
+        );
+      }
+      if (list.isNotEmpty) out[title] = list;
+    }
+    return out;
+  }
+
   /// 某个歌手的歌。按页取，一页大约 30。
   Future<List<KugouSong>> singerSongs(int singerId, {int limit = 120}) async {
     final seen = <String>{};
@@ -334,7 +384,9 @@ class KugouApiClient {
         'https://mobilecdn.kugou.com/api/v3/singer/song'
         '?singerid=$singerId&page=$page&pagesize=30',
       );
-      final batch = _toSongs(_at(json, ['data', 'info']) as List?);
+      final batch = await _toSongsWithAlbumNames(
+        _at(json, ['data', 'info']) as List?,
+      );
       if (batch.isEmpty) break;
       for (final song in batch) {
         if (seen.add(song.hash)) songs.add(song);
@@ -356,7 +408,9 @@ class KugouApiClient {
       baseUrl: 'https://everydayrec.service.kugou.com',
       params: const {'platform': 'android'},
     );
-    final songs = _toSongs(_at(json, ['data', 'song_list']) as List?);
+    final songs = await _toSongsWithAlbumNames(
+      _at(json, ['data', 'song_list']) as List?,
+    );
     debugPrint('[Kugou] 每日推荐 ${songs.length} 首');
     return songs;
   }
@@ -386,7 +440,7 @@ class KugouApiClient {
       ['data', 'info'],
       ['data', 'list'],
     ]) {
-      final songs = _toSongs(_at(json, path) as List?);
+      final songs = await _toSongsWithAlbumNames(_at(json, path) as List?);
       if (songs.isNotEmpty) {
         debugPrint('[Kugou] 私人漫游 ${songs.length} 首（命中 ${path.join('.')}）');
         return songs;
@@ -396,7 +450,7 @@ class KugouApiClient {
     // 会把 data 填成空字符串（`{"data":"","error_code":200101}`），
     // 强转会抛 TypeError。
     final raw = json['data'];
-    final songs = _toSongs(raw is List ? raw : null);
+    final songs = await _toSongsWithAlbumNames(raw is List ? raw : null);
     debugPrint('[Kugou] 私人漫游 ${songs.length} 首（data 非对象形状）');
     return songs;
   }
@@ -414,7 +468,7 @@ class KugouApiClient {
         'https://m.kugou.com/rank/info?rankid=$rankId&page=$page&json=true',
       );
       final rows = _at(json, ['songs', 'list']) as List?;
-      final batch = _toSongs(rows);
+      final batch = await _toSongsWithAlbumNames(rows);
       if (batch.isEmpty) break;
       for (final song in batch) {
         if (seen.add(song.hash)) songs.add(song);
@@ -949,7 +1003,9 @@ class KugouApiClient {
         'https://mobilecdn.kugou.com/api/v3/special/song'
         '?specialid=$specialId&page=$page&pagesize=30',
       );
-      final batch = _toSongs(_at(json, ['data', 'info']) as List?);
+      final batch = await _toSongsWithAlbumNames(
+        _at(json, ['data', 'info']) as List?,
+      );
       if (batch.isEmpty) break;
       for (final song in batch) {
         if (seen.add(song.hash)) songs.add(song);
@@ -1431,7 +1487,7 @@ class KugouApiClient {
       if (rows.length < 200 || all.length >= limit) break;
     }
     debugPrint('[Kugou] 歌单 $listId 共 ${all.length} 首');
-    return _toSongs(all.take(limit).toList());
+    return _toSongsWithAlbumNames(all.take(limit).toList());
   }
 
   /// 「我喜欢」那张特殊歌单的 listid。
@@ -1650,6 +1706,75 @@ class KugouApiClient {
       if (value != null && '$value'.isNotEmpty) return '$value';
     }
     return '';
+  }
+
+  /// 专辑名缓存（album_id → album_name）。榜单 / 专辑歌曲等接口只给 album_id
+  /// 不给 album_name，靠网关 /kmr/v2/albums 批量补回来。
+  final Map<String, String> _albumNameCache = {};
+
+  /// 批量补专辑名：只对 album 为空、但有 album_id 的歌发请求，
+  /// 一次最多查 30 张（网关接口的 data 数组）。失败就保持空，不拖垮取歌。
+  Future<List<KugouSong>> _toSongsWithAlbumNames(List? list) async {
+    final songs = _toSongs(list);
+    final missing = <String>[
+      for (final s in songs)
+        if (s.album.trim().isEmpty && (s.albumId ?? '').isNotEmpty) s.albumId!,
+    ];
+    if (missing.isEmpty) return songs;
+    final names = await _fetchAlbumNames(missing.toSet().toList());
+    if (names.isEmpty) return songs;
+    return [
+      for (final s in songs)
+        if (s.album.trim().isEmpty &&
+            s.albumId != null &&
+            names[s.albumId!] != null)
+          s.copyWith(album: names[s.albumId!])
+        else
+          s,
+    ];
+  }
+
+  Future<Map<String, String>> _fetchAlbumNames(List<String> ids) async {
+    final need = [
+      for (final id in ids)
+        if (!_albumNameCache.containsKey(id)) id,
+    ];
+    if (need.isEmpty) return _albumNameCache;
+    await KugouAuth.instance.ensureLoaded();
+    for (var i = 0; i < need.length; i += 30) {
+      final end = i + 30 > need.length ? need.length : i + 30;
+      final chunk = need.sublist(i, end);
+      try {
+        final json = await _gateway(
+          '/kmr/v2/albums',
+          method: 'POST',
+          data: {
+            'data': [
+              for (final id in chunk) {'album_id': id},
+            ],
+            'is_buy': 0,
+            'fields': 'album_id,album_name',
+          },
+          headers: const {
+            'Content-Type': 'application/json',
+            'x-router': 'openapi.kugou.com',
+            'kg-tid': '255',
+          },
+        );
+        final data = json['data'];
+        if (data is List) {
+          for (final item in data.whereType<Map>()) {
+            final id = '${item['album_id'] ?? ''}';
+            final name = '${item['album_name'] ?? ''}'.trim();
+            if (id.isNotEmpty && name.isNotEmpty) _albumNameCache[id] = name;
+          }
+        }
+      } catch (e) {
+        debugPrint('[Kugou] 批量取专辑名失败：$e');
+        break;
+      }
+    }
+    return _albumNameCache;
   }
 
   static List<KugouSong> _toSongs(List? list) {

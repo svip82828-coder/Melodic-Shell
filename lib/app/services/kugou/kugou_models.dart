@@ -32,6 +32,18 @@ class KugouSong {
   final int durationMs;
   final bool isVip;
 
+  KugouSong copyWith({String? album}) => KugouSong(
+    hash: hash,
+    name: name,
+    artists: artists,
+    album: album ?? this.album,
+    albumId: albumId,
+    albumAudioId: albumAudioId,
+    coverUrl: coverUrl,
+    durationMs: durationMs,
+    isVip: isVip,
+  );
+
   /// 去掉文件扩展名。云端歌单的标题字段是文件名，带着 .mp3 / .flac。
   static String _stripExtension(String raw) {
     final value = raw.trim();

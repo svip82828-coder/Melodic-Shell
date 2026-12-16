@@ -106,6 +106,7 @@ class KugouSource implements MusicSource {
     _singerCache = null;
     _knownSingers.clear();
     _artistCache.clear();
+    _artistIndexCache = null;
     _songListCache.clear();
     _rankIds.clear();
     _cloudCache = null;
@@ -282,34 +283,99 @@ class KugouSource implements MusicSource {
     }
   }
 
-  static const List<({int type, int sex, String name})> _artistFilters = [
-    (type: 1, sex: 1, name: '华语男'),
-    (type: 1, sex: 2, name: '华语女'),
-    (type: 1, sex: 3, name: '华语组合'),
-    (type: 2, sex: 1, name: '欧美男'),
-    (type: 2, sex: 2, name: '欧美女'),
-    (type: 2, sex: 3, name: '欧美组合'),
-    (type: 3, sex: 1, name: '日韩男'),
-    (type: 3, sex: 2, name: '日韩女'),
-    (type: 3, sex: 3, name: '日韩组合'),
-    (type: 4, sex: 0, name: '其他'),
-  ];
+  /// 歌手分类：地区 / 性别（酷狗歌手接口只支持 type 地区 + sextype 性别，
+  /// 没有流派 / 字母 —— KuGouMusicApi 的 singer/list 也是这两个)。之前把 10 个
+  /// 「地区+性别」组合挤在一组里，现在按维度拆成两组，和 QQ 的筛法一致。
+  static const Map<String, List<String>> _artistCategoryGroups = {
+    '地区': ['华语', '欧美', '日韩', '其他'],
+    '性别': ['男', '女', '组合'],
+    '字母': [
+      'A',
+      'B',
+      'C',
+      'D',
+      'E',
+      'F',
+      'G',
+      'H',
+      'I',
+      'J',
+      'K',
+      'L',
+      'M',
+      'N',
+      'O',
+      'P',
+      'Q',
+      'R',
+      'S',
+      'T',
+      'U',
+      'V',
+      'W',
+      'X',
+      'Y',
+      'Z',
+      '#',
+    ],
+  };
+
+  /// 字母索引缓存（title → 歌手），来自网关 singer/list 的字母分组。
+  Map<String, List<SourcePlaylist>>? _artistIndexCache;
+
+  /// 分类名 → (type 地区, sextype 性别)。
+  static const Map<String, ({int type, int sex})> _artistFilterOf = {
+    '华语': (type: 1, sex: 0),
+    '欧美': (type: 2, sex: 0),
+    '日韩': (type: 3, sex: 0),
+    '其他': (type: 4, sex: 0),
+    '男': (type: 0, sex: 1),
+    '女': (type: 0, sex: 2),
+    '组合': (type: 0, sex: 3),
+  };
 
   /// 歌手浏览。默认人气榜，右上角可以按地区和性别筛选。
   Future<List<SourcePlaylist>> artists({int limit = 60}) =>
       _artists(limit: limit);
 
-  Future<Map<String, List<String>>> artistCategoryGroups() async => {
-    '地区': [for (final c in _artistFilters) c.name],
-  };
+  Future<Map<String, List<String>>> artistCategoryGroups() async =>
+      _artistCategoryGroups;
 
-  Future<List<SourcePlaylist>> artistsByCategory(String cat) {
-    for (final filter in _artistFilters) {
-      if (filter.name == cat) {
-        return _artists(type: filter.type, sextype: filter.sex, cacheKey: cat);
+  Future<List<SourcePlaylist>> artistsByCategory(String cat) async {
+    final filter = _artistFilterOf[cat];
+    if (filter != null) {
+      return _artists(type: filter.type, sextype: filter.sex, cacheKey: cat);
+    }
+    // 字母（含 #）：网关歌手索引按字母分组，取对应那一组。
+    if (RegExp(r'^[A-Z#]$').hasMatch(cat)) return _artistsByLetter(cat);
+    return artists();
+  }
+
+  Future<List<SourcePlaylist>> _artistsByLetter(String letter) async {
+    var index = _artistIndexCache;
+    if (index == null) {
+      try {
+        final groups = await _api.singerIndex();
+        index = {
+          for (final e in groups.entries)
+            e.key: [
+              for (final s in e.value)
+                SourcePlaylist(
+                  id: '$id:${s.id}',
+                  name: s.name,
+                  coverId: s.coverUrl,
+                  trackCount: s.trackCount,
+                ),
+            ],
+        };
+        if (index.isNotEmpty) _artistIndexCache = index;
+      } on KugouApiException catch (e) {
+        lastError = '歌手索引读取失败：${e.message}';
+        debugPrint('[KugouSource] singerIndex error: ${e.message}');
+        return const [];
       }
     }
-    return artists();
+    return index[letter] ?? const [];
   }
 
   Future<List<SourcePlaylist>> _artists({
