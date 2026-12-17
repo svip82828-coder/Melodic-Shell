@@ -20,16 +20,12 @@ class UnblockSourcePage extends StatefulWidget {
 
 class _UnblockSourcePageState extends State<UnblockSourcePage> {
   final _service = UnblockSourceService.instance;
-  final _lianlanController = TextEditingController();
-  final _ikunController = TextEditingController();
   final _qualityController = TextEditingController();
 
   bool _testing = false;
 
   bool _switchesOpen = false;
-  bool _configOpen = false;
 
-  bool _revealSecrets = false;
   String? _result;
   bool _resultOk = false;
 
@@ -44,16 +40,12 @@ class _UnblockSourcePageState extends State<UnblockSourcePage> {
     await LxSourceManager.instance.ensureLoaded();
     if (!mounted) return;
     final cfg = _service.config.value;
-    _lianlanController.text = cfg.apiKeys.join('\n');
-    _ikunController.text = cfg.ikunKey;
     _qualityController.text = cfg.quality;
     setState(() {});
   }
 
   @override
   void dispose() {
-    _lianlanController.dispose();
-    _ikunController.dispose();
     _qualityController.dispose();
     super.dispose();
   }
@@ -65,32 +57,7 @@ class _UnblockSourcePageState extends State<UnblockSourcePage> {
     ('flac24bit', 'Hi-Res', '24bit 母带，货最少'),
   ];
 
-  String _maskKey(String key) {
-    if (key.length <= 4) return '•' * key.length;
-    return '••••••${key.substring(key.length - 4)}';
-  }
-
-  List<String> _lianlanKeys() => _lianlanController.text
-      .split(RegExp(r'[\r\n,;]+'))
-      .map((s) => s.trim())
-      .where((s) => s.isNotEmpty)
-      .toList();
-
-  String _lianlanSummary() {
-    final keys = _lianlanKeys();
-    if (keys.isEmpty) return '未填写';
-    if (keys.length == 1) return _maskKey(keys.first);
-    return '已填写 ${keys.length} 个';
-  }
-
-  String _ikunSummary() {
-    final key = _ikunController.text.trim();
-    return key.isEmpty ? '未填写' : _maskKey(key);
-  }
-
   UnblockSourceConfig _currentConfig() => UnblockSourceConfig(
-    apiKeys: _lianlanKeys(),
-    ikunKey: _ikunController.text.trim(),
     quality: _qualityController.text.trim().isEmpty
         ? 'flac'
         : _qualityController.text.trim(),
@@ -216,8 +183,8 @@ class _UnblockSourcePageState extends State<UnblockSourcePage> {
       _resultOk = url != null;
       _result = url != null
           ? '连接成功，已取到播放地址'
-          : '未取到地址。可能是密钥无效或额度用尽；也可能只是这首歌上游没货，'
-                '换首歌再试。详情见「查看日志」';
+          : '未取到地址。请确认已开启脚本音源并导入可用脚本；'
+                '也可能只是这首歌上游没货，换首歌再试。详情见「查看日志」';
     });
   }
 
@@ -316,56 +283,19 @@ class _UnblockSourcePageState extends State<UnblockSourcePage> {
             ],
           ),
           const SizedBox(height: 16),
-          _collapsible(
-            title: '密钥与音质',
-            icon: Icons.tune_rounded,
-            collapsedSubtitle:
-                '聆澜 ${_lianlanSummary()} · 爱酷 ${_ikunSummary()} · ${_qualityLabel()}',
-            expanded: _configOpen,
-            onToggle: () => setState(() => _configOpen = !_configOpen),
+          AppSettingSection(
             children: [
               AppSettingTile(
                 title: '选择音质',
                 subtitle: _qualityLabel(),
+                leading: Icon(
+                  Icons.tune_rounded,
+                  size: 22,
+                  color: scheme.primary,
+                ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _pickQuality,
               ),
-              AppSettingSwitchTile(
-                title: '显示密钥',
-                value: _revealSecrets,
-                onChanged: (v) => setState(() => _revealSecrets = v),
-              ),
-              if (!_revealSecrets) ...[
-                AppSettingTile(title: '聆澜密钥', subtitle: _lianlanSummary()),
-                AppSettingTile(title: '爱酷密钥', subtitle: _ikunSummary()),
-              ] else ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: TextField(
-                    controller: _lianlanController,
-                    autocorrect: false,
-                    minLines: 2,
-                    maxLines: 6,
-                    decoration: const InputDecoration(
-                      labelText: '聆澜密钥',
-                      hintText: '一行一个。留空则不使用聆澜',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: TextField(
-                    controller: _ikunController,
-                    autocorrect: false,
-                    decoration: const InputDecoration(
-                      labelText: '爱酷密钥',
-                      hintText: '聚合音源-A（c.wwwweb.top）的卡密，留空则不用',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
           const SizedBox(height: 16),

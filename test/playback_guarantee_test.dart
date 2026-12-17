@@ -47,8 +47,8 @@ void main() {
       expect(svc.freeFallbackActive, isFalse);
     });
 
-    test('填了聆澜密钥，也不把免费源打开', () {
-      svc.config.value = const UnblockSourceConfig(apiKeys: ['k']);
+    test('只有音质配置时，也不把免费源打开', () {
+      svc.config.value = const UnblockSourceConfig(quality: 'flac');
       expect(svc.freeFallbackActive, isFalse);
     });
   });
