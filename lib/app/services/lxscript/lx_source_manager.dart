@@ -716,7 +716,11 @@ class LxSourceManager {
     void Function(List<LxTestRow> rows, String? testing)? onProgress,
   }) async {
     await ensureLoaded();
-    final enabled = _metas.where((m) => m.enabled).toList();
+    // 内置 ikun 是内置链专用，不在脚本列表也不在「测试」里出现：
+    // 测试页只测用户自己导入的脚本。
+    final enabled = _metas
+        .where((m) => m.enabled && m.id != builtinIkunId)
+        .toList();
     final info = _musicInfo(platform, songId, name: name, singer: singer);
 
     // 串行逐个测：flutter_js 原生引擎被并发驱动会互相干扰甚至闪退（和「一个
