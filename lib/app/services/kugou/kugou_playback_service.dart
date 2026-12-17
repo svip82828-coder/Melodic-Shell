@@ -217,11 +217,12 @@ class KugouPlaybackService {
         platform: 'kg',
         source: sourceLabel,
       );
-      final secure = url.startsWith('http://')
-          ? url.replaceFirst('http://', 'https://')
-          : url;
-      _cache[cacheKey] = _ResolvedUrl(secure, DateTime.now());
-      return secure;
+      // 保留取址方给的协议：酷狗 CDN（fs.*.kugou.com 等）不少主机不支持 https，
+      // 强行把 http 改成 https 会 TLS 校验失败（mpv: Failed to open），播不了。
+      // Android 清单 usesCleartextTraffic=true、iOS ATS 已有 kugou.com 例外，
+      // http 直链可以正常播。
+      _cache[cacheKey] = _ResolvedUrl(url, DateTime.now());
+      return url;
     } on KugouApiException catch (e) {
       debugPrint('[Kugou] 取播放地址失败 $hash：${e.message}');
       return null;
