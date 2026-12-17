@@ -279,7 +279,10 @@ class _LxSourcePageState extends State<LxSourcePage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final sources = _mgr.list();
+    final sources = _mgr
+        .list()
+        .where((s) => s.id != LxSourceManager.builtinIkunId)
+        .toList();
     return AppPageScaffold(
       appBar: AppTopBar(
         title: '音源脚本',

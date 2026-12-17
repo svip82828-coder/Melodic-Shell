@@ -92,7 +92,7 @@ class LxSourceManager {
 
   static const String _prefsKey = 'lx_sources_index';
   static const String _builtinSeedKey = 'lx_sources_builtin_seed';
-  static const String _builtinIkunId = 'builtin_ikun';
+  static const String builtinIkunId = 'builtin_ikun';
   static const String _builtinIkunAsset = 'assets/lx/ikun_music_source.js';
   static const String _builtinIkunVersion = 'ikun-v4';
   static const String _dirName = 'lx_sources';
@@ -149,11 +149,11 @@ class LxSourceManager {
     try {
       final text = await rootBundle.loadString(_builtinIkunAsset);
       if (text.trim().isEmpty) return;
-      final oldIdx = _metas.indexWhere((m) => m.id == _builtinIkunId);
+      final oldIdx = _metas.indexWhere((m) => m.id == builtinIkunId);
       if (oldIdx >= 0) {
-        final oldFile = await _fileFor(_builtinIkunId);
+        final oldFile = await _fileFor(builtinIkunId);
         await oldFile.writeAsString(text);
-        _runtimes.remove(_builtinIkunId)?.dispose();
+        _runtimes.remove(builtinIkunId)?.dispose();
         _metas.removeAt(oldIdx);
       }
       final runtime = LxScriptRuntime();
@@ -168,13 +168,13 @@ class LxSourceManager {
         await prefs.setString(_builtinSeedKey, _builtinIkunVersion);
         return;
       }
-      final file = await _fileFor(_builtinIkunId);
+      final file = await _fileFor(builtinIkunId);
       await file.writeAsString(text);
-      _runtimes[_builtinIkunId] = runtime;
+      _runtimes[builtinIkunId] = runtime;
       _metas.insert(
         0,
         LxSource(
-          id: _builtinIkunId,
+          id: builtinIkunId,
           name: name,
           enabled: true,
           sources: runtime.sources,

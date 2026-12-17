@@ -1,0 +1,24 @@
+name: runner-probe
+
+on: workflow_dispatch
+
+jobs:
+  probe-macos-15:
+    runs-on: macos-15
+    steps:
+      - run: uname -srm; sw_vers; xcodebuild -version | head -1
+
+  probe-macos-14:
+    runs-on: macos-14
+    steps:
+      - run: uname -srm; sw_vers; xcodebuild -version | head -1
+
+  probe-macos-13:
+    runs-on: macos-13
+    steps:
+      - run: uname -srm; sw_vers; xcodebuild -version | head -1
+
+  probe-macos-latest:
+    runs-on: macos-latest
+    steps:
+      - run: uname -srm; sw_vers; xcodebuild -version | head -1
