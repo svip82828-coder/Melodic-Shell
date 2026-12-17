@@ -1,12 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../app/router/app_page_route.dart';
-import '../../app/services/kugou/kugou_playback_service.dart';
-import '../../app/services/kuwo/kuwo_playback_service.dart';
 import '../../app/services/lxscript/lx_source_manager.dart';
-import '../../app/services/migu/migu_playback_service.dart';
-import '../../app/services/netease/netease_playback_service.dart';
-import '../../app/services/qq/qq_playback_service.dart';
+import '../../app/services/unblock/unblock_cache_reset.dart';
 import '../../app/services/unblock/unblock_source.dart';
 import '../../components/index.dart';
 import 'lx_source_page.dart';
@@ -160,14 +156,7 @@ class _UnblockSourcePageState extends State<UnblockSourcePage> {
     AppToast.show(context, '已保存');
   }
 
-  void _clearResolvedCaches() {
-    QQPlaybackService.instance.clear();
-    KugouPlaybackService.instance.clear();
-    KuwoPlaybackService.instance.clear();
-    MiguPlaybackService.instance.clear();
-    NetEasePlaybackService.instance.clear();
-    LxSourceManager.instance.resetForConfigChange();
-  }
+  void _clearResolvedCaches() => clearUnblockPlaybackCaches();
 
   Future<void> _test() async {
     await _service.save(_currentConfig());

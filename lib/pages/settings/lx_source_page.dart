@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/services/lxscript/lx_source_manager.dart';
+import '../../app/services/unblock/unblock_cache_reset.dart';
 import '../../components/index.dart';
 import '../../app/router/app_page_route.dart';
 import 'lx_test_page.dart';
@@ -44,6 +45,9 @@ class _LxSourcePageState extends State<LxSourcePage> {
   }
 
   void _onChanged() {
+    // 脚本有增删改 / 启停 / 排序：清掉各平台缓存的地址与不可播标记，
+    // 让脚本立即生效（不用回音源页再点「保存」）。
+    clearUnblockPlaybackCaches();
     if (mounted) setState(() {});
   }
 
