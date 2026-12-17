@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -90,6 +91,10 @@ class LxSourceManager {
   LxSourceManager._();
 
   static const String _prefsKey = 'lx_sources_index';
+  static const String _builtinSeedKey = 'lx_sources_builtin_seed';
+  static const String _builtinIkunId = 'builtin_ikun';
+  static const String _builtinIkunAsset = 'assets/lx/ikun_music_source.js';
+  static const String _builtinIkunVersion = 'ikun-v4';
   static const String _dirName = 'lx_sources';
 
   final List<LxSource> _metas = [];
@@ -123,7 +128,9 @@ class LxSourceManager {
               list.map((e) => LxSource.fromJson(e as Map<String, dynamic>)),
             );
         }
+        await _seedBuiltinScript(prefs);
         for (final meta in _metas.where((m) => m.enabled)) {
+          if (_runtimes.containsKey(meta.id)) continue;
           await _spawn(meta);
         }
       } catch (e) {
@@ -133,6 +140,53 @@ class LxSourceManager {
         _loadFuture = null;
       }
     }();
+  }
+
+  /// 应用自带的内置脚本：首次启动 / 版本变化时从资源里装一份，
+  /// 用户删掉后不再自动补回；用户自己已导入同名脚本时不重复添加。
+  Future<void> _seedBuiltinScript(SharedPreferences prefs) async {
+    if (prefs.getString(_builtinSeedKey) == _builtinIkunVersion) return;
+    try {
+      final text = await rootBundle.loadString(_builtinIkunAsset);
+      if (text.trim().isEmpty) return;
+      final oldIdx = _metas.indexWhere((m) => m.id == _builtinIkunId);
+      if (oldIdx >= 0) {
+        final oldFile = await _fileFor(_builtinIkunId);
+        await oldFile.writeAsString(text);
+        _runtimes.remove(_builtinIkunId)?.dispose();
+        _metas.removeAt(oldIdx);
+      }
+      final runtime = LxScriptRuntime();
+      final ok = await runtime.load(text);
+      if (!ok) {
+        runtime.dispose();
+        return;
+      }
+      final name = runtime.name.isNotEmpty ? runtime.name : '音源脚本';
+      if (_metas.any((m) => m.name == name)) {
+        runtime.dispose();
+        await prefs.setString(_builtinSeedKey, _builtinIkunVersion);
+        return;
+      }
+      final file = await _fileFor(_builtinIkunId);
+      await file.writeAsString(text);
+      _runtimes[_builtinIkunId] = runtime;
+      _metas.insert(
+        0,
+        LxSource(
+          id: _builtinIkunId,
+          name: name,
+          enabled: true,
+          sources: runtime.sources,
+        ),
+      );
+      await _persist();
+      await prefs.setString(_builtinSeedKey, _builtinIkunVersion);
+      _bump();
+      debugPrint('[LX] 已内置脚本：$name');
+    } catch (e) {
+      debugPrint('[LX] 内置脚本载入失败：$e');
+    }
   }
 
   /// 导入脚本文本。成功返回元数据（含脚本声明的 sources）；失败返回 null。
