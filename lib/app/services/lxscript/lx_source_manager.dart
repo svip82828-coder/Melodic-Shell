@@ -329,6 +329,30 @@ class LxSourceManager {
     // 吃满 6 秒后，后面的备用脚本还剩 4 秒可以接力，不至于被它一个人堵死。
     final deadline = DateTime.now().add(_budget);
 
+    // 播放竞速（前台）：多个脚本都支持这个平台时同时开跑，谁先给出能播的
+    // 地址用谁 —— 不用按列表顺序一个个等（前一个慢/没货会拖到下一首）。
+    // 后台预取仍按顺序问。
+    if (!background) {
+      final candidates = <LxSource>[];
+      for (final meta in orderFor(platform)) {
+        if (!meta.enabled) continue;
+        if (!meta.sources.contains(platform)) continue;
+        if (_runtimes[meta.id] == null) continue;
+        if (_isTripped('${meta.id}/$platform')) continue;
+        candidates.add(meta);
+      }
+      if (candidates.length > 1) {
+        return _raceScripts(
+          platform: platform,
+          songId: songId,
+          info: info,
+          quality: quality,
+          candidates: candidates,
+          deadline: deadline,
+        );
+      }
+    }
+
     for (final meta in orderFor(platform)) {
       if (!meta.enabled) continue;
       if (!meta.sources.contains(platform)) continue;
@@ -400,6 +424,66 @@ class LxSourceManager {
       }
     }
     return null;
+  }
+
+  /// 多脚本播放竞速：同时发起，第一个拿到能播直链的赢；全部失败返回 null。
+  Future<String?> _raceScripts({
+    required String platform,
+    required String songId,
+    required Map<String, dynamic> info,
+    required String quality,
+    required List<LxSource> candidates,
+    required DateTime deadline,
+  }) {
+    final completer = Completer<String?>();
+    var remaining = candidates.length;
+
+    void finishOne() {
+      remaining--;
+      if (remaining <= 0 && !completer.isCompleted) completer.complete(null);
+    }
+
+    for (final meta in candidates) {
+      final runtime = _runtimes[meta.id];
+      if (runtime == null) {
+        finishOne();
+        continue;
+      }
+      unawaited(() async {
+        final left = deadline.difference(DateTime.now());
+        final slice = left < _perScript ? left : _perScript;
+        try {
+          final url = await runtime.raceMusicUrl(
+            source: platform,
+            info: info,
+            quality: quality,
+            timeout: slice > _minSlice ? slice : _minSlice,
+          );
+          if (url != null &&
+              url.isNotEmpty &&
+              !isPlaceholder(url, '$platform/$songId')) {
+            final play = await playableUrl(url);
+            if (play != null) {
+              if (!completer.isCompleted) {
+                lastHit[platform] = meta.id;
+                debugPrint('[LX] ${meta.name} 竞速命中 $platform/$songId');
+                completer.complete(play);
+              }
+              return;
+            }
+          }
+        } catch (e) {
+          debugPrint('[LX] ${meta.name} 竞速取址异常：$e');
+        }
+        _forgetHit(platform, meta.id);
+        finishOne();
+      }());
+    }
+
+    return completer.future.timeout(
+      _perScript + const Duration(milliseconds: 300),
+      onTimeout: () => null,
+    );
   }
 
   // ---- 取址顺序：平台亲和性 ----

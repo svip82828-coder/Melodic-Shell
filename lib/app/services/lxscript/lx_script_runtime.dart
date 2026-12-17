@@ -131,6 +131,20 @@ class LxScriptRuntime {
     priority: priority,
   );
 
+  /// 竞速用：不进全局串行队列，立即发起取址（多个脚本同时开跑，谁先回用谁）。
+  Future<String?> raceMusicUrl({
+    required String source,
+    required Map<String, dynamic> info,
+    required String quality,
+    required Duration timeout,
+  }) => _LxEngine.instance.getUrlNow(
+    _scriptId,
+    source: source,
+    info: info,
+    quality: quality,
+    timeout: timeout,
+  );
+
   void dispose() => _LxEngine.instance.unloadScript(_scriptId);
 }
 
@@ -287,6 +301,23 @@ class _LxEngine {
     unawaited(_runQueue());
     return task.result.future.then(
       (u) => (url: u, timedOut: task.timedOut, error: task.error),
+    );
+  }
+
+  /// 立即发起一次取址（不进前台/后台串行队列）：多脚本「播放竞速」用。
+  Future<String?> getUrlNow(
+    String scriptId, {
+    required String source,
+    required Map<String, dynamic> info,
+    required String quality,
+    Duration? timeout,
+  }) {
+    return _getUrlLocked(
+      scriptId,
+      source: source,
+      info: info,
+      quality: quality,
+      timeout: timeout,
     );
   }
 
@@ -986,7 +1017,8 @@ class _LxEngine {
       request: function(url, options, callback){
         var id = ++globalThis.__lxHttpSeq;
         globalThis.__lxHttpCbs[id] = callback || function(){};
-        try { sendMessage('lx_http', JSON.stringify({ id: id, url: url, options: options || {}, reqId: globalThis.__lxCurrentReqId || 0 })); }
+        var curS = globalThis.__lxScripts[scriptId];
+        try { sendMessage('lx_http', JSON.stringify({ id: id, url: url, options: options || {}, reqId: (curS && curS.reqId) || globalThis.__lxCurrentReqId || 0 })); }
         catch(e){ var cb = globalThis.__lxHttpCbs[id]; delete globalThis.__lxHttpCbs[id]; cb(e, null); }
       },
       utils: LX_UTILS
@@ -1054,6 +1086,7 @@ class _LxEngine {
     var h = (s && s.handlers) ? s.handlers[EVENT_NAMES.request] : null;
     if (!h) { sendMessage('lx_result', JSON.stringify({ reqId: reqId, err: 'no request handler' })); return; }
     globalThis.__lxCurrentReqId = reqId;
+    s.reqId = reqId; // 存一份本脚本当前的 reqId：多脚本竞速时请求能对回自己的取址
     // 处理器可能惰性引用 globalThis.lx，取址串行，调用前把全局指回本脚本。
     if (s.lx) globalThis.lx = s.lx;
     try {
