@@ -3628,21 +3628,10 @@ class PlayerService with WidgetsBindingObserver {
       // 一大坨 await 之后，等于形同虚设。
       //
       // 分块之后，用户一点歌最多等一块（十来首）就能抢到播放器。
-      const warmChunk = 10;
-      for (var i = 0; i < session.queue.length; i += warmChunk) {
-        if (_queueGeneration != 0) {
-          _debugLog('restore 预热中断：用户已开始新播放');
-          session.prepareFailed = true;
-          return;
-        }
-        final chunk = session.queue.skip(i).take(warmChunk).toList();
-        try {
-          await NetEasePlaybackService.instance.prepareQueue(chunk);
-        } catch (e) {
-          _debugLog('restore 预热地址失败（不影响恢复）：$e');
-          break;
-        }
-      }
+      // 不再预热整条队列：空壳的地址全部来自用户导入的 LX 脚本，脚本里的
+      // 上游有严格限流和额度，把整条队列预先解一遍会把额度耗光，切歌时
+      // 反而播不了。播放器本来就逐首按需取址（_mediaForSong / _sourceForSong），
+      // 这里直接跳过。
       // 双引擎架构：按 run 加载恢复的当前曲所在引擎。
       //
       // **分块算路由，每块之间查代次。**

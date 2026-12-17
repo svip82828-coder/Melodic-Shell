@@ -558,7 +558,10 @@ class _SongsPageState extends State<SongsPage>
       if (nextOffset >= songs.length) return const <SongEntity>[];
       final next = songs.skip(nextOffset).take(_backgroundBatch).toList();
       nextOffset += _backgroundBatch;
-      return _source.prepareQueue(next);
+      // 不预解析：空壳的地址全部来自用户导入的 LX 脚本，脚本上游
+      // （ikun / 聆澜等）有严格限流和额度，提前解会把额度耗光，
+      // 真正切到下一首时反而没额度可用。播放器本来就逐首按需解址。
+      return next;
     }
 
     await _player.playQueueFilledToLimit(
