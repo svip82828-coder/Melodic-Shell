@@ -67,7 +67,7 @@ class KuwoSource implements MusicSource {
         if (mapped.isNotEmpty) _rankCache = mapped;
         return mapped;
       } catch (e) {
-        debugPrint('[KuwoSource] rank error: $e');
+        debugPrint('[酷我] rank error: $e');
         return const <SongEntity>[];
       } finally {
         _rankInflight = null;
@@ -369,7 +369,7 @@ class KuwoSource implements MusicSource {
         onUpdate(songs);
         return songs;
       } catch (e) {
-        debugPrint('[KuwoSource] artist songs error: $e');
+        debugPrint('[酷我] artist songs error: $e');
         return const [];
       }
     }
@@ -418,7 +418,7 @@ class KuwoSource implements MusicSource {
       return kept.length > limit ? kept.sublist(0, limit) : kept;
     } catch (e) {
       lastError = '搜索失败：$e';
-      debugPrint('[KuwoSource] search error: $e');
+      debugPrint('[酷我] search error: $e');
       return const [];
     }
   }

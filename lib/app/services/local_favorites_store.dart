@@ -46,7 +46,7 @@ class LocalFavoritesStore {
         } catch (_) {}
       }
     } catch (e) {
-      debugPrint('[LocalFav] 读取失败：$e');
+      debugPrint('[本地收藏] 读取失败：$e');
     }
   }
 
@@ -88,7 +88,7 @@ class LocalFavoritesStore {
       final data = [for (final s in _songs.values) s.toMap()];
       await prefs.setString(_prefsKey, jsonEncode(data));
     } catch (e) {
-      debugPrint('[LocalFav] 保存失败：$e');
+      debugPrint('[本地收藏] 保存失败：$e');
     }
   }
 }

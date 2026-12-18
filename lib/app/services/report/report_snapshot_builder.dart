@@ -136,22 +136,22 @@ class ReportSnapshotBuilder {
 
     final result = <String, String>{};
     final api = _apiClient ?? FeiNiuApiClient.instance;
-    debugPrint('[Report] images: 收集到 ${coverIds.length} 个 coverId: ${coverIds.take(8).toList()}');
+    debugPrint('[报告] images: 收集到 ${coverIds.length} 个 coverId: ${coverIds.take(8).toList()}');
     for (final cid in coverIds) {
       try {
         final dataUrl = await _downloadCoverDataUrl(api, cid);
         if (dataUrl == null) {
-          debugPrint('[Report] images: $cid 下载失败（跳过）');
+          debugPrint('[报告] images: $cid 下载失败（跳过）');
           continue;
         }
         result[cid] = dataUrl;
-        debugPrint('[Report] images: $cid 下载成功 ${dataUrl.length} 字符');
+        debugPrint('[报告] images: $cid 下载成功 ${dataUrl.length} 字符');
       } catch (_) {
         // 单张下载失败跳过，网页端用占位图
-        debugPrint('[Report] images: $cid 下载异常（跳过）');
+        debugPrint('[报告] images: $cid 下载异常（跳过）');
       }
     }
-    debugPrint('[Report] images: 最终 ${result.length} 张内嵌图片');
+    debugPrint('[报告] images: 最终 ${result.length} 张内嵌图片');
     return result;
   }
 

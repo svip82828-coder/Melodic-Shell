@@ -305,7 +305,7 @@ class PlayerService with WidgetsBindingObserver {
   void _debugLog(String message) {
     // 不依赖 kDebugMode：release 版同样输出，供设置页「调试模式」开启后
     // 排查线上问题（DebugLogService 通过覆盖 debugPrint 捕获）。
-    debugPrint('[PlayerService] $message');
+    debugPrint('[播放] $message');
   }
 
   PlayerService._internal() {
@@ -359,7 +359,7 @@ class PlayerService with WidgetsBindingObserver {
   Future<void> _init() async {
     _restoringState = true;
     _persistTimer?.cancel();
-    _debugLog('init start');
+    _debugLog('初始化…');
     await AppPlaybackVolumeSettings.ensureLoaded();
     await AppPlaybackSpeedSettings.ensureLoaded();
     await VolumeScheduleService.instance.ensureStarted();
@@ -387,7 +387,7 @@ class PlayerService with WidgetsBindingObserver {
       // 双引擎架构下 loop 用 none（逻辑层驱动回卷），与 _applyPlaybackMode 一致。
       await _activeEngine.setLoopMode(EngineLoopMode.none);
       playbackMode.value = PlaybackMode.loop;
-      _debugLog('init default mode -> loop (gen=0)');
+      _debugLog('默认播放模式：列表循环');
     }
     _wireEngine(_activeEngine);
     AppPlaybackVolumeSettings.volume.addListener(_handleAppVolumeChanged);
@@ -404,14 +404,14 @@ class PlayerService with WidgetsBindingObserver {
     }
     _registerCastHooks();
     _emitSnapshot(force: true);
-    _debugLog('init completed');
+    _debugLog('初始化完成');
   }
 
   /// 注册 DLNA 投屏钩子：开始投屏时暂停本机、断开时恢复本机续播。
   void _registerCastHooks() {
     final cast = DlnaCastService.instance;
     cast.onCastStart = () {
-      _debugLog('cast start -> pause local engine');
+      _debugLog('开始投屏，本机暂停');
       isCasting.value = true;
       unawaited(_pausePlayback());
     };
@@ -430,7 +430,7 @@ class PlayerService with WidgetsBindingObserver {
       unawaited(_advanceCastToNext());
     };
     cast.onCastDisconnect = () {
-      _debugLog('cast disconnect -> resume local playback');
+      _debugLog('投屏断开，恢复本机播放');
       isCasting.value = false;
       // 无歌曲则不动。
       if (currentSong.value == null) return;
@@ -849,7 +849,7 @@ class PlayerService with WidgetsBindingObserver {
         if (!_forceDirectSongIds.contains(s.id) &&
             !_transcodeFailedSongIds.contains(s.id) &&
             await FeiNiuTranscodeService.instance.shouldTranscode(s)) {
-          _debugLog('engineKind ${s.title} -> justAudio (transcode)');
+          _debugLog('「${s.title}」改用转码播放');
           return (kind: EngineKind.justAudio, transcode: true);
         }
         final kind = await routeForSong(s);
@@ -989,7 +989,7 @@ class PlayerService with WidgetsBindingObserver {
   ) async {
     if (kDebugMode) {
       debugPrint(
-        '[PlayerService] activateLocked idx=$logicalIndex '
+        '[播放] activateLocked idx=$logicalIndex '
         'restoring=$_restoringState gen=$_queueGeneration',
       );
     }
@@ -998,14 +998,14 @@ class PlayerService with WidgetsBindingObserver {
     // 避免恢复流程把旧会话队列加载进播放器，覆盖用户刚选的队列。
     if (_restoringState && _queueGeneration != 0) {
       if (kDebugMode) {
-        debugPrint('[PlayerService] activateLocked SKIPPED (restoring)');
+        debugPrint('[播放] activateLocked SKIPPED (restoring)');
       }
       return;
     }
     final list = queue.value;
     if (list.isEmpty || logicalIndex < 0 || logicalIndex >= list.length) {
       if (kDebugMode) {
-        debugPrint('[PlayerService] activateLocked SKIPPED (bad idx)');
+        debugPrint('[播放] activateLocked SKIPPED (bad idx)');
       }
       return;
     }
@@ -1036,10 +1036,8 @@ class PlayerService with WidgetsBindingObserver {
     // 「点歌要等」「冷启动转圈」的第一手数据。之前包在 kDebugMode 里，
     // 结果线上日志看不到 run 长度，我为此连猜错两次。
     _debugLog(
-      'activateLocked kind=$targetKind '
-      'run=[${bounds.start},${bounds.end}] local=${bounds.localIndex} '
-      'idx=$logicalIndex song=${list[logicalIndex].title} '
-      'runSongs=[${[for (var i = bounds.start; i <= bounds.end && i < list.length; i++) list[i].title].join(' | ')}]',
+      '装载「${list[logicalIndex].title}」：引擎 ${targetKind.toString().split('.').last}，'
+      '第 $logicalIndex 首（连续段 ${bounds.start}-${bounds.end}）',
     );
 
     // 切换引擎：停止旧引擎，避免双音源/旧音频线程占用输出。
@@ -1454,7 +1452,7 @@ class PlayerService with WidgetsBindingObserver {
       actualIndex = capped.$2;
     }
     _debugLog(
-      'playQueue size=${playable.length} startIndex=$startIndex actualIndex=$actualIndex song=${playable[actualIndex].title}',
+      '开始播放「${playable[actualIndex].title}」：队列 ${playable.length} 首，从第 ${actualIndex + 1} 首开始',
     );
     _applyLogicalQueue(playable, actualIndex);
 
@@ -1654,7 +1652,7 @@ class PlayerService with WidgetsBindingObserver {
     final nextIndex = startIndex + 1;
     if (nextIndex < 0 || nextIndex >= list.length) return;
     final song = list[nextIndex];
-    _debugLog('prefetch upcoming index=$nextIndex song=${song.title}');
+    _debugLog('预取下一首「${song.title}」');
 
     // 提前解析下一首歌的播放 URL，使 HTTP 连接就绪，切歌时无缝衔接
     await _warmupSource(song);
@@ -1867,7 +1865,7 @@ class PlayerService with WidgetsBindingObserver {
   }
 
   Future<void> stopAndClear() async {
-    _debugLog('stopAndClear');
+    _debugLog('停止并清空播放');
     _clearRestoreSession();
     queueExtender = null;
     _isExtendingQueue = false;
@@ -2016,10 +2014,7 @@ class PlayerService with WidgetsBindingObserver {
               errorMsg.contains('0x80000000') ||
               errorMsg.contains('0xffffffff'));
 
-      _debugLog(
-        'recover current source index=$failedIndex song=${failedSong.title} '
-        'engine=${_activeEngine.kind} error=$errorMsg',
-      );
+      _debugLog('重新取址「${failedSong.title}」：引擎 ${_activeEngine.kind}，原因：$errorMsg');
 
       final wasPlaying = isPlaying.value;
       final seekPos = failedIndex == currentIndex.value
@@ -2039,9 +2034,7 @@ class PlayerService with WidgetsBindingObserver {
         );
         if (codec == 'flac' &&
             !FeiNiuTranscodeService.instance.isDowngradedToMp3(failedSong.id)) {
-          _debugLog(
-            'transcode ${failedSong.title} flac decode failed -> downgrade mp3',
-          );
+          _debugLog('「${failedSong.title}」FLAC 解码失败，改为 MP3 转码');
           FeiNiuTranscodeService.instance.markDowngradeToMp3(failedSong.id);
           _quitTranscodeFor(failedSong.id);
           _applyEngineKinds(await _computeEngineKinds(list));
@@ -2088,10 +2081,7 @@ class PlayerService with WidgetsBindingObserver {
         if (online && !_onlineUrlRetriedSongIds.contains(failedSong.id)) {
           _onlineUrlRetriedSongIds.add(failedSong.id);
           _invalidateOnlinePlaybackUrl(failedSong);
-          _debugLog(
-            'media_kit 打不开 ${failedSong.title}，丢弃缓存地址后重取 '
-            'error=$errorMsg',
-          );
+          _debugLog('「${failedSong.title}」打不开，丢掉缓存地址后重新取址（$errorMsg）');
           _quitTranscodeFor(failedSong.id);
           _applyEngineKinds(await _computeEngineKinds(list));
           await _activateLogicalIndex(
@@ -2134,8 +2124,7 @@ class PlayerService with WidgetsBindingObserver {
         if (tried < _maxNetworkRetries) {
           _networkRetryCounts[failedSong.id] = tried + 1;
           _debugLog(
-            '网络抖动 ${failedSong.title}，原地重连 ${tried + 1}/$_maxNetworkRetries'
-            '（不重新解析地址）error=$errorMsg',
+            '「${failedSong.title}」网络抖动，原地重连 ${tried + 1}/$_maxNetworkRetries（$errorMsg）',
           );
           await _activateLogicalIndex(
             failedIndex,
@@ -2359,10 +2348,7 @@ class PlayerService with WidgetsBindingObserver {
     if (!isPlaying.value || !_activeEngine.playing) return;
     if (position.value < _silenceMinAdvance) return;
 
-    _debugLog(
-      'possible silent playback song=${song.title} '
-      'pos=${position.value}',
-    );
+    _debugLog('「${song.title}」好像没声音（进度 ${position.value}）');
     final seekPos = position.value;
     final wasPlaying = isPlaying.value;
     _silenceWatchEscalatedSongIds.add(song.id);
@@ -2690,9 +2676,7 @@ class PlayerService with WidgetsBindingObserver {
           StreamCacheService.instance.isEnabled) {
         StreamCacheService.instance.precacheSong(nextTrack);
       }
-      _debugLog(
-        'extendRoamQueue: appended=${nextTrack.id} queue=[${queue.value.map((s) => s.id).join(',')}]',
-      );
+      _debugLog('漫游队列追加 1 首（队列共 ${queue.value.length} 首）');
     } catch (e) {
       if (kDebugMode) {
         debugPrint('PlayerService extendRoamQueue error: $e');
@@ -3023,7 +3007,7 @@ class PlayerService with WidgetsBindingObserver {
       // playQueue 已按传入 mode 设置随机模式、恢复 roamId；漫游模式靠
       // _extendRoamQueue（roamId 非空时路由到 roam-next）在队尾自动追加下一首。
     } catch (e) {
-      _debugLog('startRoamPlayback error: $e');
+      _debugLog('漫游播放失败：$e');
     }
   }
 
@@ -3066,7 +3050,7 @@ class PlayerService with WidgetsBindingObserver {
     // 播放器异步调用即使挂起/失败也不影响 UI 状态与漫游逻辑。
     final previous = playbackMode.value;
     playbackMode.value = mode;
-    _debugLog('setPlaybackMode -> ${mode.name}');
+    _debugLog('播放模式：${mode.name}');
     _schedulePersistPlaybackState();
     try {
       _roamStartPending = false;
@@ -3168,7 +3152,7 @@ class PlayerService with WidgetsBindingObserver {
   Future<void> setSpeed(double speed) async {
     await _initFuture;
     AppPlaybackSpeedSettings.setSpeed(speed);
-    _debugLog('setSpeed -> $speed');
+    _debugLog('播放倍速：$speed');
     await _applyEngineSpeed(_activeEngine);
   }
 
@@ -3185,7 +3169,7 @@ class PlayerService with WidgetsBindingObserver {
     if (kind == _activeEngine.kind) return; // 已是目标引擎，无操作
     final seekPos = position.value;
     final wasPlaying = isPlaying.value;
-    _debugLog('setDecoderEngine ${song.title} -> ${kind.name}');
+    _debugLog('「${song.title}」解码引擎：${kind.name}');
     _forcedEngineKinds[song.id] = kind;
     // 清除转码/格式缓存，让新引擎按原始格式重新解析（media_kit 直连原始流）。
     FeiNiuTranscodeService.instance.invalidate(song.id);
@@ -3207,9 +3191,7 @@ class PlayerService with WidgetsBindingObserver {
     final idx = currentIndex.value;
     if (song == null || idx < 0) return;
     final svc = FeiNiuTranscodeService.instance;
-    _debugLog(
-      'setTranscodeOverride ${song.title} -> ${format?.name ?? 'global'}',
-    );
+    _debugLog('「${song.title}」转码格式：${format?.name ?? '全局'}');
     svc.setForcedTranscodeCodec(song.id, format?.name);
     // 强制转码与强制直连互斥：选了转码格式就取消该歌的直连覆盖。
     _forceDirectSongIds.remove(song.id);
@@ -3234,7 +3216,7 @@ class PlayerService with WidgetsBindingObserver {
     final song = currentSong.value;
     final idx = currentIndex.value;
     if (song == null || idx < 0) return;
-    _debugLog('setTranscodeDirect ${song.title}');
+    _debugLog('「${song.title}」强制直连');
     _forceDirectSongIds.add(song.id);
     FeiNiuTranscodeService.instance.setForcedTranscodeCodec(song.id, null);
     FeiNiuTranscodeService.instance.invalidate(song.id);
@@ -3457,7 +3439,7 @@ class PlayerService with WidgetsBindingObserver {
     // 读取持久化状态期间用户可能已开始新的播放（playQueue 递增 _queueGeneration），
     // 放弃恢复，避免用旧队列覆盖用户刚选的队列与播放模式。
     if (_queueGeneration != 0) return;
-    _debugLog('restorePlaybackState queue=${session.queue.length}');
+    _debugLog('恢复上次播放：队列 ${session.queue.length} 首');
 
     final shouldAutoPlayOnLaunch =
         AppLaunchPlaybackSettings.shouldAutoPlayOnAppLaunch();
@@ -3470,7 +3452,7 @@ class PlayerService with WidgetsBindingObserver {
 
     if (shouldAutoPlayOnLaunch) {
       try {
-        _debugLog('restorePlaybackState autoPlay');
+        _debugLog('恢复上次播放并自动继续');
         // 自动播放的兜底：_startPlayback 内部已用 playbackStateStream 确认
         // 播放开始（不再死等 play() 的 Future），此处再留一层总超时，确保
         // 极端情况下 _init 也能完成（否则 _initFuture 永不完成 → 所有
@@ -3568,7 +3550,7 @@ class PlayerService with WidgetsBindingObserver {
     roamId = session.roamId;
     _applyLogicalQueue(session.queue, session.index);
     playbackMode.value = session.mode;
-    _debugLog('restoreUiState -> mode=${session.mode.name}');
+    _debugLog('恢复播放模式：${session.mode.name}');
     position.value = session.position;
     bufferedPosition.value = Duration.zero;
     final song = session.currentSong;
@@ -3608,7 +3590,7 @@ class PlayerService with WidgetsBindingObserver {
     try {
       // 恢复路径的地址缓存是冷的。直接算引擎路由的话，_computeEngineKinds
       // 会对队列里每首歌单独解一次地址 —— 日志里一次冷启动刷出 25 条
-      // `[NetEase] songUrls: 1/1 有地址`，而正常 playQueue 路径在调用前
+      // `[网易云] songUrls: 1/1 有地址`，而正常 playQueue 路径在调用前
       // 已经由 prepareQueue 批量解过，只有一条 `songUrls: 25/25`。
       //
       // 这里补上那一次批量预热：25 个请求压成 1 个，顺带让灰歌走
@@ -3733,7 +3715,7 @@ class PlayerService with WidgetsBindingObserver {
         // 恢复失败不该挡住播放。
       }
     }
-    _debugLog('startPlayback song=${currentSong.value?.title ?? 'none'}');
+    _debugLog('开始播放「${currentSong.value?.title ?? '无'}」');
     final active = await _setAudioSessionActive(true);
     if (!active) {
       throw Exception('Failed to activate audio session');
@@ -3768,7 +3750,7 @@ class PlayerService with WidgetsBindingObserver {
   }
 
   Future<void> _pausePlayback() async {
-    _debugLog('pausePlayback song=${currentSong.value?.title ?? 'none'}');
+    _debugLog('暂停「${currentSong.value?.title ?? '无'}」');
     // 暂停不检测无声：取消看门狗，避免暂停态误触发升级。
     _silenceWatchTimer?.cancel();
     _silenceWatchTimer = null;
@@ -3785,9 +3767,7 @@ class PlayerService with WidgetsBindingObserver {
   }
 
   void _handleAudioInterruption(AudioInterruptionEvent event) {
-    _debugLog(
-      'audio interruption begin=${event.begin} type=${event.type.name}',
-    );
+    _debugLog('音频被打断：${event.begin ? "开始" : "结束"}（${event.type.name}）');
     if (event.begin) {
       _audioInterrupted = true;
       _wasPlayingBeforeInterruption = isPlaying.value;
@@ -3885,7 +3865,7 @@ class PlayerService with WidgetsBindingObserver {
   ///   一次恢复出现**两条相同的** `_command(seek, X, absolute)` 失败，就是
   ///   loadQueue 和这里各发了一次。
   void _publishRestoredPosition(Duration restored) {
-    _debugLog('restore position -> ${restored.inMilliseconds}ms');
+    _debugLog('恢复播放位置：${restored.inMilliseconds} 毫秒');
     position.value = restored;
     _emitSnapshot(force: true);
   }
@@ -3907,7 +3887,7 @@ class PlayerService with WidgetsBindingObserver {
     final session = _audioSession ?? await AudioSession.instance;
     _audioSession = session;
     try {
-      _debugLog('audioSession setActive($active)');
+      _debugLog('音频会话${active ? '开启' : '关闭'}');
       return await session.setActive(active);
     } catch (e) {
       if (kDebugMode) {
@@ -3939,7 +3919,7 @@ class PlayerService with WidgetsBindingObserver {
           );
     try {
       await session.configure(config);
-      _debugLog('audioSession configure exclusive=$exclusive');
+      _debugLog('音频会话独占模式：${exclusive ? '开' : '关'}');
     } catch (e) {
       if (kDebugMode) {
         debugPrint('PlayerService audio session configure failed: $e');
@@ -4775,7 +4755,7 @@ class PlayerService with WidgetsBindingObserver {
     if (cached != null) {
       if (kDebugMode) {
         debugPrint(
-          '[PlayerService] transcode ${song.title} -> LOCAL ${cached.path}',
+          '[播放] transcode ${song.title} -> LOCAL ${cached.path}',
         );
       }
       return AudioSource.file(cached.path);
@@ -4791,12 +4771,12 @@ class PlayerService with WidgetsBindingObserver {
       // routeForSong：DSF→mediaKit 直连，普通→just_audio 直连）。
       _transcodeFailedSongIds.add(song.id);
       if (kDebugMode) {
-        debugPrint('[PlayerService] transcode ${song.title} FAILED -> direct');
+        debugPrint('[播放] transcode ${song.title} FAILED -> direct');
       }
       return null;
     }
     if (kDebugMode) {
-      debugPrint('[PlayerService] transcode ${song.title} -> HLS $hlsUrl');
+      debugPrint('[播放] transcode ${song.title} -> HLS $hlsUrl');
     }
     // 记录转码 HLS 地址：播完该歌时后台拼接下载成完整文件（第二次起零流量）。
     // 不在构建源时立即下载，避免首次播放双倍带宽。

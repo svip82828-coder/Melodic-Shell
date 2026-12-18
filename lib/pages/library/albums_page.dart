@@ -345,7 +345,7 @@ class _AlbumsPageState extends State<AlbumsPage>
           _preloadCovers(cached);
         }
       }
-      debugPrint('[AlbumsPage] load complete, groups=${_groups.value.length}, cached=$cached');
+      debugPrint('[专辑] load complete, groups=${_groups.value.length}, cached=$cached');
     } catch (_) {
       if (!mounted) return;
       _isRefreshing.value = false;

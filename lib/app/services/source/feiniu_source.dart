@@ -58,7 +58,7 @@ class FeiniuSource implements MusicSource {
         chainId: _roamId,
       );
     } catch (e) {
-      debugPrint('[FeiniuSource] hero error: $e');
+      debugPrint('[飞牛] hero error: $e');
       return null;
     }
   }
@@ -84,7 +84,7 @@ class FeiniuSource implements MusicSource {
         chainId: _roamId,
       );
     } catch (e) {
-      debugPrint('[FeiniuSource] refreshHero error: $e');
+      debugPrint('[飞牛] refreshHero error: $e');
       return null;
     }
   }
@@ -112,7 +112,7 @@ class FeiniuSource implements MusicSource {
           .map((t) => _tracks.trackToSongEntity(t.toJson()))
           .toList();
     } catch (e) {
-      debugPrint('[FeiniuSource] feed $kind error: $e');
+      debugPrint('[飞牛] feed $kind error: $e');
       return const [];
     }
   }
@@ -132,7 +132,7 @@ class FeiniuSource implements MusicSource {
           )
           .toList();
     } catch (e) {
-      debugPrint('[FeiniuSource] playlists error: $e');
+      debugPrint('[飞牛] playlists error: $e');
       return const [];
     }
   }
@@ -206,7 +206,7 @@ class FeiniuSource implements MusicSource {
             ),
       ];
     } catch (e) {
-      debugPrint('[FeiniuSource] playlists square error: $e');
+      debugPrint('[飞牛] playlists square error: $e');
       return const [];
     }
   }
@@ -225,7 +225,7 @@ class FeiniuSource implements MusicSource {
             ),
       ];
     } catch (e) {
-      debugPrint('[FeiniuSource] charts error: $e');
+      debugPrint('[飞牛] charts error: $e');
       return const [];
     }
   }
@@ -244,7 +244,7 @@ class FeiniuSource implements MusicSource {
           ),
       ];
     } catch (e) {
-      debugPrint('[FeiniuSource] artists error: $e');
+      debugPrint('[飞牛] artists error: $e');
       return const [];
     }
   }
@@ -272,7 +272,7 @@ class FeiniuSource implements MusicSource {
             .map((t) => _tracks.trackToSongEntity(t.toJson()))
             .toList();
       } catch (e) {
-        debugPrint('[FeiniuSource] artist songs error: $e');
+        debugPrint('[飞牛] artist songs error: $e');
         return const [];
       }
     }
@@ -286,7 +286,7 @@ class FeiniuSource implements MusicSource {
           .map((t) => _tracks.trackToSongEntity(t.toJson()))
           .toList();
     } catch (e) {
-      debugPrint('[FeiniuSource] playlistSongs error: $e');
+      debugPrint('[飞牛] playlistSongs error: $e');
       return const [];
     }
   }
@@ -310,7 +310,7 @@ class FeiniuSource implements MusicSource {
         );
       }).toList();
     } catch (e) {
-      debugPrint('[FeiniuSource] search error: $e');
+      debugPrint('[飞牛] search error: $e');
       return const [];
     }
   }

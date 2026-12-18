@@ -227,7 +227,7 @@ class SongActionsService {
           return const [];
       }
     } catch (e) {
-      debugPrint('[SongActions] myPlaylists($source) error: $e');
+      debugPrint('[歌曲操作] myPlaylists($source) error: $e');
       return const [];
     }
   }
@@ -255,7 +255,7 @@ class SongActionsService {
           return false;
       }
     } catch (e) {
-      debugPrint('[SongActions] isFavorite error: $e');
+      debugPrint('[歌曲操作] isFavorite error: $e');
       return false;
     }
   }
@@ -306,7 +306,7 @@ class SongActionsService {
       }
     } catch (e) {
       // 云端同步失败不影响本地收藏，只记日志。
-      debugPrint('[SongActions] 云端收藏同步失败（已存本地）：$e');
+      debugPrint('[歌曲操作] 云端收藏同步失败（已存本地）：$e');
     }
   }
 

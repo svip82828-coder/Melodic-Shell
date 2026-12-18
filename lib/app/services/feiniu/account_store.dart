@@ -99,7 +99,7 @@ class AccountStore {
     await _mergeDuplicateFnidAccounts();
     if (kDebugMode) {
       debugPrint(
-        '[AccountStore] init: ${accounts.value.length} account(s), '
+        '[账号] init: ${accounts.value.length} account(s), '
         'current=${currentAccount?.displayName}',
       );
     }
@@ -272,7 +272,7 @@ class AccountStore {
     accounts.value = nextList;
     await _persist();
     if (kDebugMode) {
-      debugPrint('[AccountStore] merged ${removeIds.length} duplicate FNID account(s)');
+      debugPrint('[账号] merged ${removeIds.length} duplicate FNID account(s)');
     }
   }
 
@@ -649,7 +649,7 @@ class AccountStore {
       currentAccountId.value = entry.id;
       await _persist();
       if (kDebugMode) {
-        debugPrint('[AccountStore] Switched to ${entry.displayName}');
+        debugPrint('[账号] Switched to ${entry.displayName}');
       }
       return true;
     } finally {

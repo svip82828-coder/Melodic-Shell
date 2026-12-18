@@ -8,9 +8,13 @@ import 'package:flutter/foundation.dart';
 // 带前缀导入：pointycastle 和 crypto 都导出 Digest，裸导会撞名。
 import 'package:pointycastle/export.dart' as pc;
 
+import '../../utils/log_counter.dart';
 import '../inflight.dart';
 import 'kugou_auth.dart';
 import 'kugou_models.dart';
+
+/// 酷狗直接取址「无地址」的折叠日志（预取时每首一条太吵）。
+final LogCounter _kugouNoUrlLog = LogCounter('酷狗');
 
 class KugouApiException implements Exception {
   KugouApiException(this.message, {this.code});
@@ -198,16 +202,16 @@ class KugouApiClient {
       );
       final ranks = _parseRanks(_at(json, ['data', 'info']) as List?, limit);
       if (ranks.isNotEmpty) {
-        debugPrint('[Kugou] 榜单 ${ranks.length} 个（ocean v6）');
+        debugPrint('[酷狗] 榜单 ${ranks.length} 个（ocean v6）');
         return ranks;
       }
-      debugPrint('[Kugou] ocean 榜单返回空，回落移动站');
+      debugPrint('[酷狗] ocean 榜单返回空，回落移动站');
     } on KugouApiException catch (e) {
-      debugPrint('[Kugou] ocean 榜单失败，回落移动站：${e.message}');
+      debugPrint('[酷狗] ocean 榜单失败，回落移动站：${e.message}');
     }
     final json = await _getJson('https://m.kugou.com/rank/list?json=true');
     final ranks = _parseRanks(_at(json, ['rank', 'list']) as List?, limit);
-    debugPrint('[Kugou] 榜单 ${ranks.length} 个（移动站兜底）');
+    debugPrint('[酷狗] 榜单 ${ranks.length} 个（移动站兜底）');
     return ranks;
   }
 
@@ -260,7 +264,7 @@ class KugouApiClient {
         ),
       );
     }
-    debugPrint('[Kugou] 新碟 ${result.length} 张');
+    debugPrint('[酷狗] 新碟 ${result.length} 张');
     return result;
   }
 
@@ -277,7 +281,7 @@ class KugouApiClient {
     final songs = await _toSongsWithAlbumNames(
       _at(json, ['data', 'info']) as List?,
     );
-    debugPrint('[Kugou] 专辑 $albumId 取到 ${songs.length} 首');
+    debugPrint('[酷狗] 专辑 $albumId 取到 ${songs.length} 首');
     return songs;
   }
 
@@ -322,7 +326,7 @@ class KugouApiClient {
       }
       if (added == 0 || list.length < pageSize) break;
     }
-    debugPrint('[Kugou] 歌手 ${result.length} 位 type=$type sex=$sextype');
+    debugPrint('[酷狗] 歌手 ${result.length} 位 type=$type sex=$sextype');
     return result;
   }
 
@@ -394,7 +398,7 @@ class KugouApiClient {
       if (batch.length < 30) break;
     }
     final clipped = songs.length <= limit ? songs : songs.sublist(0, limit);
-    debugPrint('[Kugou] 歌手 $singerId 取到 ${clipped.length} 首');
+    debugPrint('[酷狗] 歌手 $singerId 取到 ${clipped.length} 首');
     return clipped;
   }
 
@@ -411,7 +415,7 @@ class KugouApiClient {
     final songs = await _toSongsWithAlbumNames(
       _at(json, ['data', 'song_list']) as List?,
     );
-    debugPrint('[Kugou] 每日推荐 ${songs.length} 首');
+    debugPrint('[酷狗] 每日推荐 ${songs.length} 首');
     return songs;
   }
 
@@ -423,7 +427,7 @@ class KugouApiClient {
   /// [_baseParams] 登录后会自动带 token / userid，这里不用额外传。
   ///
   /// 响应形状没能预先取到样本（未登录拿不到），所以几个候选键都试；
-  /// 真机跑一次看日志里的 `[Kugou] 私人漫游` 就知道命中了哪个。
+  /// 真机跑一次看日志里的 `[酷狗] 私人漫游` 就知道命中了哪个。
   Future<List<KugouSong>> personalRadio() async {
     final json = await _gateway(
       '/v2/personal_recommend',
@@ -442,7 +446,7 @@ class KugouApiClient {
     ]) {
       final songs = await _toSongsWithAlbumNames(_at(json, path) as List?);
       if (songs.isNotEmpty) {
-        debugPrint('[Kugou] 私人漫游 ${songs.length} 首（命中 ${path.join('.')}）');
+        debugPrint('[酷狗] 私人漫游 ${songs.length} 首（命中 ${path.join('.')}）');
         return songs;
       }
     }
@@ -451,7 +455,7 @@ class KugouApiClient {
     // 强转会抛 TypeError。
     final raw = json['data'];
     final songs = await _toSongsWithAlbumNames(raw is List ? raw : null);
-    debugPrint('[Kugou] 私人漫游 ${songs.length} 首（data 非对象形状）');
+    debugPrint('[酷狗] 私人漫游 ${songs.length} 首（data 非对象形状）');
     return songs;
   }
 
@@ -490,7 +494,7 @@ class KugouApiClient {
           if (seen.add(song.hash)) songs.add(song);
         }
       } on KugouApiException catch (e) {
-        debugPrint('[Kugou] 榜单 $rankId 读取失败：${e.message}');
+        debugPrint('[酷狗] 榜单 $rankId 读取失败：${e.message}');
       }
     }
     // 按当天日期做种子：每天换一批，同一天内顺序固定。顺序不稳的话，
@@ -557,7 +561,7 @@ class KugouApiClient {
       json['backup_url'],
     ]);
     if (url == null) {
-      debugPrint('[Kugou] $h 无地址：status=$status code=${code?.toInt()}');
+      _kugouNoUrlLog.hit('无地址 code=${code?.toInt()}');
       return null;
     }
     return url;
@@ -765,7 +769,7 @@ class KugouApiClient {
       }
       if (added == 0) break;
     }
-    debugPrint('[Kugou] 分类歌单 $tagId ${out.length} 个');
+    debugPrint('[酷狗] 分类歌单 $tagId ${out.length} 个');
     return out;
   }
 
@@ -785,7 +789,7 @@ class KugouApiClient {
       final added = _addSpecials(out, seen, info, limit);
       if (added == 0 || info.length < 30) break;
     }
-    debugPrint('[Kugou] 分类歌单 $categoryId ${out.length} 个');
+    debugPrint('[酷狗] 分类歌单 $categoryId ${out.length} 个');
     return out;
   }
 
@@ -841,7 +845,7 @@ class KugouApiClient {
       );
       if (fromJson.items.isNotEmpty) return fromJson;
     } on KugouApiException catch (e) {
-      debugPrint('[Kugou] 歌单 JSON 失败，回落网页：${e.message}');
+      debugPrint('[酷狗] 歌单 JSON 失败，回落网页：${e.message}');
     }
     if (already.isNotEmpty) {
       return (items: already, complete: false);
@@ -864,7 +868,7 @@ class KugouApiClient {
           (_at(json, ['plist', 'list', 'info']) as List?) ?? const <dynamic>[];
       return (page, info);
     } catch (e) {
-      debugPrint('[Kugou] 歌单广场第 $page 页失败：$e');
+      debugPrint('[酷狗] 歌单广场第 $page 页失败：$e');
       return (page, null);
     }
   }
@@ -954,7 +958,7 @@ class KugouApiClient {
       page = end;
     }
     if (!failed && page > 20) complete = true;
-    debugPrint('[Kugou] 歌单广场 ${result.length} 个（JSON${complete ? '' : '，未完'}）');
+    debugPrint('[酷狗] 歌单广场 ${result.length} 个（JSON${complete ? '' : '，未完'}）');
     return (items: result, complete: complete);
   }
 
@@ -981,7 +985,7 @@ class KugouApiClient {
     // 成功也要留一行：只在失败时打日志的话，「解析成功」和「压根没调用」
     // 在日志里长得一模一样，上次就只能靠人眼去 App 里确认。
     debugPrint(
-      '[Kugou] 歌单广场 ${result.length} 个'
+      '[酷狗] 歌单广场 ${result.length} 个'
       '（页面 ${html.length ~/ 1024}KB，正则命中 ${_plazaPattern.allMatches(html).length}）',
     );
     return result;
@@ -1013,7 +1017,7 @@ class KugouApiClient {
       onPage?.call(List<KugouSong>.of(songs));
       if (batch.length < 30) break;
     }
-    debugPrint('[Kugou] 广场歌单 $specialId 取到 ${songs.length} 首');
+    debugPrint('[酷狗] 广场歌单 $specialId 取到 ${songs.length} 首');
     return songs.length <= limit ? songs : songs.sublist(0, limit);
   }
 
@@ -1293,13 +1297,13 @@ class KugouApiClient {
       );
       final dfid = _deepString(json, const ['dfid']);
       if (dfid.isEmpty) {
-        debugPrint('[Kugou] 设备注册返回：$json');
+        debugPrint('[酷狗] 设备注册返回：$json');
       }
       await auth.saveDfid(dfid);
-      debugPrint('[Kugou] 设备注册：dfid=${dfid.isEmpty ? '未返回' : '已获取'}');
+      debugPrint('[酷狗] 设备注册：dfid=${dfid.isEmpty ? '未返回' : '已获取'}');
     } catch (e) {
       // 拿不到 dfid 只影响会员曲成功率，不该让登录整个失败。
-      debugPrint('[Kugou] 设备注册失败：$e');
+      debugPrint('[酷狗] 设备注册失败：$e');
     }
   }
 
@@ -1425,7 +1429,7 @@ class KugouApiClient {
       if (result.length >= limit) break;
     }
     debugPrint(
-      '[Kugou] 云端歌单 ${result.length} 个：'
+      '[酷狗] 云端歌单 ${result.length} 个：'
       '${result.map((p) => '${p.id}/${p.name}').join(', ')}',
     );
     return result;
@@ -1486,7 +1490,7 @@ class KugouApiClient {
       all.addAll(rows.whereType<Map<String, dynamic>>());
       if (rows.length < 200 || all.length >= limit) break;
     }
-    debugPrint('[Kugou] 歌单 $listId 共 ${all.length} 首');
+    debugPrint('[酷狗] 歌单 $listId 共 ${all.length} 首');
     return _toSongsWithAlbumNames(all.take(limit).toList());
   }
 
@@ -1567,7 +1571,7 @@ class KugouApiClient {
         code: errcode is int ? errcode : null,
       );
     }
-    debugPrint('[Kugou] 已加入歌单 $listId：${songs.length} 首');
+    debugPrint('[酷狗] 已加入歌单 $listId：${songs.length} 首');
   }
 
   // ------------------------- 网关用到的小工具 -------------------------
@@ -1770,7 +1774,7 @@ class KugouApiClient {
           }
         }
       } catch (e) {
-        debugPrint('[Kugou] 批量取专辑名失败：$e');
+        debugPrint('[酷狗] 批量取专辑名失败：$e');
         break;
       }
     }

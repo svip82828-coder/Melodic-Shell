@@ -615,7 +615,7 @@ class StreamCacheService {
       // 目录不存在也算清理完成；删除失败会抛异常落到 catch，不写标记。
       await prefs.setBool(_prefsLegacyCleanupDone, true);
       if (deleted && kDebugMode) {
-        debugPrint('[StreamCache] 已清理旧版缓存目录: ${legacy.path}');
+        debugPrint('[缓存] 已清理旧版缓存目录: ${legacy.path}');
       }
     } catch (_) {
       // 清理失败静默忽略：不写标记，下次启动重试（不影响缓存正常使用）

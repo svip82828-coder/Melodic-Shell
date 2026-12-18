@@ -4,8 +4,12 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../utils/log_counter.dart';
 import 'qq_auth.dart';
 import 'qq_models.dart';
+
+/// QQ 直接取址「无可播地址」的折叠日志（预取时每首一条太吵）。
+final LogCounter _qqNoUrlLog = LogCounter('QQ');
 
 class QQApiException implements Exception {
   QQApiException(this.message, {this.code});
@@ -996,7 +1000,7 @@ class QQApiClient {
     // 要 128k —— 登录态本身已经把会员曲解锁了（22/51 → 42/51）。
     final url = await _songUrlWith('M500', mid, mediaMid);
     if (url != null) return url;
-    debugPrint('[QQ] $mid 无可播地址（多半是会员曲）');
+    _qqNoUrlLog.hit('无可播地址（多半是会员曲）');
     return null;
   }
 

@@ -168,7 +168,7 @@ class _GenresPageState extends State<GenresPage> with SignalsMixin {
         _genreCovers.value = map;
       }
     } catch (e) {
-      debugPrint('[GenresPage] covers cache read error: $e');
+      debugPrint('[分类] covers cache read error: $e');
     }
     // 只请求映射里还没有的风格（已含 null 表示已尝试过，避免重复请求）
     final missing = genres
@@ -204,7 +204,7 @@ class _GenresPageState extends State<GenresPage> with SignalsMixin {
         jsonData: jsonEncode(map),
       );
     } catch (e) {
-      debugPrint('[GenresPage] covers cache write error: $e');
+      debugPrint('[分类] covers cache write error: $e');
     }
   }
 
@@ -269,11 +269,11 @@ class _GenresPageState extends State<GenresPage> with SignalsMixin {
           _genres.value = genres;
           _loading.value = false; // 缓存命中先渲染，网络刷新在后台完成
         } catch (e) {
-          debugPrint('[GenresPage] cache parse error: $e');
+          debugPrint('[分类] cache parse error: $e');
         }
       }
     } catch (e) {
-      debugPrint('[GenresPage] cache read error: $e');
+      debugPrint('[分类] cache read error: $e');
     }
     try {
       final pageData = await _api.getGenreList(
@@ -295,10 +295,10 @@ class _GenresPageState extends State<GenresPage> with SignalsMixin {
           jsonData: jsonEncode(pageData.list.map((g) => g.toJson()).toList()),
         );
       } catch (e) {
-        debugPrint('[GenresPage] cache write error: $e');
+        debugPrint('[分类] cache write error: $e');
       }
     } catch (e) {
-      debugPrint('[GenresPage] load error: $e');
+      debugPrint('[分类] load error: $e');
     }
     if (mounted) _loading.value = false;
   }
@@ -883,7 +883,7 @@ class _GenreDetailPageState extends State<GenreDetailPage>
       _hasMore = songs.length < _total;
       _songs.value = songs;
     } catch (e) {
-      debugPrint('[GenreDetailPage] load error: $e');
+      debugPrint('[分类详情] load error: $e');
     }
     if (mounted) _loading.value = false;
   }

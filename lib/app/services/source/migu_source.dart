@@ -59,7 +59,7 @@ class MiguSource implements MusicSource {
         if (mapped.isNotEmpty) _hotCache = mapped;
         return mapped;
       } catch (e) {
-        debugPrint('[MiguSource] hot error: $e');
+        debugPrint('[咪咕] hot error: $e');
         return const <SongEntity>[];
       } finally {
         _hotInflight = null;
@@ -145,7 +145,7 @@ class MiguSource implements MusicSource {
       return [for (final s in songs) MiguPlaybackService.toSongEntity(s)];
     } on MiguApiException catch (e) {
       lastError = '$label读取失败：${e.message}';
-      debugPrint('[MiguSource] $label error: ${e.message}');
+      debugPrint('[咪咕] $label error: ${e.message}');
       return const [];
     }
   }
@@ -492,7 +492,7 @@ class MiguSource implements MusicSource {
             : await _api.search(key, limit: 50);
         return [for (final s in songs) MiguPlaybackService.toSongEntity(s)];
       } catch (e) {
-        debugPrint('[MiguSource] artist songs error: $e');
+        debugPrint('[咪咕] artist songs error: $e');
         return const [];
       }
     }
@@ -503,7 +503,7 @@ class MiguSource implements MusicSource {
         final songs = await _api.chart(columnId, limit: 100);
         return [for (final s in songs) MiguPlaybackService.toSongEntity(s)];
       } catch (e) {
-        debugPrint('[MiguSource] chart songs error: $e');
+        debugPrint('[咪咕] chart songs error: $e');
         return const [];
       }
     }
@@ -526,7 +526,7 @@ class MiguSource implements MusicSource {
       return [for (final s in songs) MiguPlaybackService.toSongEntity(s)];
     } catch (e) {
       lastError = '搜索失败：$e';
-      debugPrint('[MiguSource] search error: $e');
+      debugPrint('[咪咕] search error: $e');
       return const [];
     }
   }

@@ -56,7 +56,7 @@ class FreeUnblockSources {
       singer: singer,
     );
     if (kugou != null) {
-      debugPrint('[Unblock] 酷狗命中 $keyword');
+      debugPrint('[取链] 酷狗命中 $keyword');
       return kugou;
     }
     final kuwo = await kuwoByKeyword(
@@ -67,7 +67,7 @@ class FreeUnblockSources {
       singer: singer,
     );
     if (kuwo != null) {
-      debugPrint('[Unblock] 酷我命中 $keyword');
+      debugPrint('[取链] 酷我命中 $keyword');
       return kuwo;
     }
     return null;
@@ -292,7 +292,7 @@ class FreeUnblockSources {
         ? '${(size / 1048576).toStringAsFixed(1)}MB'
         : '大小未知';
     debugPrint(
-      '[Unblock] GD wy/$neteaseId 要 ${requested}k → 实得 ${br}k，$sizeText',
+      '[取链] GD wy/$neteaseId 要 ${requested}k → 实得 ${br}k，$sizeText',
     );
     return _https(url);
   }
@@ -632,7 +632,7 @@ class FreeUnblockSources {
         final expected = durationMs ~/ 1000 * bytesPerSecond;
         if (bytes < expected ~/ 2) {
           debugPrint(
-            '[Unblock] 酷我返回的疑似提示音（${(bytes / 1024).round()}KB，'
+            '[取链] 酷我返回的疑似提示音（${(bytes / 1024).round()}KB，'
             '应有 ${(expected / 1024).round()}KB），丢弃',
           );
           return false;
@@ -640,7 +640,7 @@ class FreeUnblockSources {
         return true;
       }
       if (bytes < 300 * 1024) {
-        debugPrint('[Unblock] 酷我返回的音频只有 ${(bytes / 1024).round()}KB，丢弃');
+        debugPrint('[取链] 酷我返回的音频只有 ${(bytes / 1024).round()}KB，丢弃');
         return false;
       }
       return true;

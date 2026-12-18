@@ -68,7 +68,7 @@ class FnAutoReconnectService with WidgetsBindingObserver {
     _initialized = true;
 
     if (kDebugMode) {
-      debugPrint('[AutoReconnect] Initializing...');
+      debugPrint('[自动重连] Initializing...');
     }
 
     // 0. 注册 App 生命周期监听（后台 → 前台时做一次性校验）
@@ -89,7 +89,7 @@ class FnAutoReconnectService with WidgetsBindingObserver {
     FnConnectionProbeService.instance.isProbing.addListener(_onProbeStateChanged);
 
     if (kDebugMode) {
-      debugPrint('[AutoReconnect] Initialized');
+      debugPrint('[自动重连] Initialized');
     }
   }
 
@@ -130,7 +130,7 @@ class FnAutoReconnectService with WidgetsBindingObserver {
 
         if (kDebugMode) {
           debugPrint(
-            '[AutoReconnect] Resume verify failed: $current, reconnecting...',
+            '[自动重连] Resume verify failed: $current, reconnecting...',
           );
         }
         AppFnConnectionSettings.serverConnected.value = false;
@@ -148,7 +148,7 @@ class FnAutoReconnectService with WidgetsBindingObserver {
 
     if (kDebugMode) {
       debugPrint(
-        '[AutoReconnect] Connectivity changed: $results → ${hasConnection ? "connected" : "disconnected"}',
+        '[自动重连] Connectivity changed: $results → ${hasConnection ? "connected" : "disconnected"}',
       );
     }
 
@@ -190,7 +190,7 @@ class FnAutoReconnectService with WidgetsBindingObserver {
     if (!AppFnConnectionSettings.serverConnected.value) {
       AppFnConnectionSettings.serverConnected.value = true;
       if (kDebugMode) {
-        debugPrint('[AutoReconnect] API recovered, connection restored');
+        debugPrint('[自动重连] API recovered, connection restored');
       }
     }
     _retryTimer?.cancel();
@@ -214,7 +214,7 @@ class FnAutoReconnectService with WidgetsBindingObserver {
 
     if (kDebugMode) {
       debugPrint(
-        '[AutoReconnect] API failure #$_consecutiveFailures: ${error.type}',
+        '[自动重连] API failure #$_consecutiveFailures: ${error.type}',
       );
     }
 
@@ -238,13 +238,13 @@ class FnAutoReconnectService with WidgetsBindingObserver {
     if (FnConnectionProbeService.instance.isProbing.value) {
       _pendingReconnect = true;
       if (kDebugMode) {
-        debugPrint('[AutoReconnect] Probe in progress, deferring reconnect');
+        debugPrint('[自动重连] Probe in progress, deferring reconnect');
       }
       return;
     }
 
     if (kDebugMode) {
-      debugPrint('[AutoReconnect] Triggering reconnect, reason: $reason');
+      debugPrint('[自动重连] Triggering reconnect, reason: $reason');
     }
 
     // 异步执行，不阻塞
@@ -266,14 +266,14 @@ class FnAutoReconnectService with WidgetsBindingObserver {
 
       if (kDebugMode) {
         debugPrint(
-          '[AutoReconnect] Reconnect succeeded: ${result.serverUrl} (${result.probeMethod})',
+          '[自动重连] Reconnect succeeded: ${result.serverUrl} (${result.probeMethod})',
         );
       }
 
       await _applyProbeResult(fnId, result);
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[AutoReconnect] Reconnect failed: $e');
+        debugPrint('[自动重连] Reconnect failed: $e');
       }
       _scheduleRetryIfDisconnected();
     }

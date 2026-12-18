@@ -114,7 +114,7 @@ class _BatchMatchPageState extends State<BatchMatchPage> {
       }
       AppToast.show(context, '批量匹配完成：成功 $_success，失败 $_failed');
     } catch (e) {
-      debugPrint('[BatchMatch] 批量匹配失败: $e');
+      debugPrint('[批量匹配] 批量匹配失败: $e');
       if (!mounted) return;
       setState(() => _running = false);
       AppToast.show(context, '批量匹配失败：$e', type: ToastType.error);

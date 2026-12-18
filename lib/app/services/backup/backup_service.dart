@@ -241,7 +241,7 @@ class BackupService {
       PageCacheStore.instance.clearAll();
       CacheVersionStore.instance.bump('song_library');
       debugPrint(
-        '[Backup] 还原完成：${applied.join('、')}；网易云登录=${NetEaseApiClient.instance.isLoggedIn} '
+        '[备份] 还原完成：${applied.join('、')}；网易云登录=${NetEaseApiClient.instance.isLoggedIn} '
         'QQ=${QQAuth.instance.isLoggedIn.value} 酷狗=${KugouAuth.instance.isLoggedIn.value} '
         '咪咕=${MiguAuth.instance.isLoggedIn.value} 播放留档=${PlayedSongCache.instance.length} 首',
       );
@@ -404,7 +404,7 @@ class BackupService {
     } catch (_) {}
     final neteaseCookie = prefs.getString('netease.cookies') ?? '';
     debugPrint(
-      '[Backup] 导出音源与平台登录：${out.length} 项偏好、${scripts.length} 个外置脚本；'
+      '[备份] 导出音源与平台登录：${out.length} 项偏好、${scripts.length} 个外置脚本；'
       '网易云登录=${neteaseCookie.contains('MUSIC_U')}',
     );
     return {'prefs': out, 'lxScripts': scripts};
@@ -446,7 +446,7 @@ class BackupService {
       try {
         await reload();
       } catch (e) {
-        debugPrint('[Backup] 还原后重载失败：$e');
+        debugPrint('[备份] 还原后重载失败：$e');
       }
     }
   }

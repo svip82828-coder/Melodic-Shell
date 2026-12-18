@@ -95,17 +95,8 @@ class MiniPlayerCollapse {
         // 往下浏览（只认手指拖的帧）：累计过阈值收成球。轻点 / 抖动不算。
         _upAccum = 0;
         _downAccum += delta;
-        if (!collapsed.value && _downAccum >= _threshold) {
-          if (!_miniVisible) {
-            debugPrint('[MiniCollapse] 不收：仅播放时显示且已暂停');
-          } else {
-            debugPrint(
-              '[MiniCollapse] 往下浏览 pixels=${n.metrics.pixels.toStringAsFixed(0)}'
-              '/${n.metrics.maxScrollExtent.toStringAsFixed(0)} '
-              'delta=${delta.toStringAsFixed(1)} 手指dy=${fingerDy.toStringAsFixed(1)}',
-            );
-            _set(true);
-          }
+        if (!collapsed.value && _downAccum >= _threshold && _miniVisible) {
+          _set(true);
         }
       } else if (delta < 0 &&
           n.metrics.pixels < n.metrics.maxScrollExtent - 0.5) {
@@ -156,10 +147,6 @@ class MiniPlayerCollapse {
     if (collapsed.value == value) return;
     collapsed.value = value;
     final c = _controller;
-    debugPrint(
-      '[MiniCollapse] ${value ? "收成球" : "展开回条"} '
-      'controller=${c != null} from=${progress.value.toStringAsFixed(2)}',
-    );
     if (c == null) {
       progress.value = value ? 1 : 0; // 兜底：没有宿主就直接跳到终态。
       return;

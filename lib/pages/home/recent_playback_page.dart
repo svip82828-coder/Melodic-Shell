@@ -166,11 +166,11 @@ class _RecentPlaybackPageState extends State<RecentPlaybackPage>
           _applyFilter();
           _loading.value = false; // 缓存命中先渲染，网络刷新在后台完成
         } catch (e) {
-          debugPrint('[RecentPlaybackPage] cache parse error: $e');
+          debugPrint('[最近播放] cache parse error: $e');
         }
       }
     } catch (e) {
-      debugPrint('[RecentPlaybackPage] cache read error: $e');
+      debugPrint('[最近播放] cache read error: $e');
     }
     try {
       final pageData = await _api.getPlayHistory(page: 1, size: _pageSize);
@@ -194,10 +194,10 @@ class _RecentPlaybackPageState extends State<RecentPlaybackPage>
           }),
         );
       } catch (e) {
-        debugPrint('[RecentPlaybackPage] cache write error: $e');
+        debugPrint('[最近播放] cache write error: $e');
       }
     } catch (e) {
-      debugPrint('[RecentPlaybackPage] load error: $e');
+      debugPrint('[最近播放] load error: $e');
     }
     if (mounted) _loading.value = false;
   }

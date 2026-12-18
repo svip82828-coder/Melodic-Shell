@@ -51,7 +51,7 @@ class AccessCodeService {
     );
     final status = response.statusCode ?? 0;
     if (kDebugMode) {
-      debugPrint('[AccessCode] verify probe → $status ($uri)');
+      debugPrint('[访问码] verify probe → $status ($uri)');
     }
     return status == 401;
   }
@@ -76,7 +76,7 @@ class AccessCodeService {
     );
     final status = response.statusCode ?? 0;
     if (kDebugMode) {
-      debugPrint('[AccessCode] verify → $status ($uri)');
+      debugPrint('[访问码] verify → $status ($uri)');
     }
     return status >= 200 && status < 300;
   }

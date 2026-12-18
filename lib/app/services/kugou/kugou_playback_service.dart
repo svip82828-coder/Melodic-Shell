@@ -224,7 +224,7 @@ class KugouPlaybackService {
       _cache[cacheKey] = _ResolvedUrl(url, DateTime.now());
       return url;
     } on KugouApiException catch (e) {
-      debugPrint('[Kugou] 取播放地址失败 $hash：${e.message}');
+      debugPrint('[酷狗] 取播放地址失败 $hash：${e.message}');
       return null;
     }
   }
@@ -272,7 +272,7 @@ class KugouPlaybackService {
       playable.add(song);
     }
     debugPrint(
-      '[Kugou] 队列 ${songs.length} 首：可播 ${playable.length}，跳过 $dropped',
+      '[播放队列] 酷狗：${songs.length} 首（可播 ${playable.length}，跳过 $dropped）',
     );
     return playable;
   }

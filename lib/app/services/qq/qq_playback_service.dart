@@ -240,7 +240,7 @@ class QQPlaybackService {
       }
       playable.add(song);
     }
-    debugPrint('[QQ] 队列 ${songs.length} 首：可播 ${playable.length}，跳过 $dropped');
+    debugPrint('[播放队列] QQ：${songs.length} 首（可播 ${playable.length}，跳过 $dropped）');
     return playable;
   }
 

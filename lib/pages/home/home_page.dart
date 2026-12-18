@@ -159,8 +159,7 @@ class _HomePageState extends State<HomePage>
   @override
   void initState() {
     super.initState();
-    debugPrint('[HomePage#$_instanceId] initState');
-    _loadAll();
+        _loadAll();
     _maybeShowTvEdgeHint();
     _roamAutoTimer = Timer.periodic(_roamAutoInterval, (_) => _autoRoamTick());
     _latestShuffleTimer = Timer.periodic(
@@ -190,8 +189,7 @@ class _HomePageState extends State<HomePage>
 
   @override
   void dispose() {
-    debugPrint('[HomePage#$_instanceId] dispose');
-    // 漫游扩展器挂在全局播放器上，不摘掉的话这个已经死了的首页还会继续被
+        // 漫游扩展器挂在全局播放器上，不摘掉的话这个已经死了的首页还会继续被
     // 回调，往正在播的队列里追加它那条漫游链的歌。
     if (_player.queueExtender == _roamQueueExtender) {
       _player.queueExtender = null;
@@ -322,7 +320,7 @@ class _HomePageState extends State<HomePage>
           _preloadHomeCovers();
         } catch (e, stack) {
           // 缓存解析失败则忽略，但记录到调试日志便于排查
-          debugPrint('[HomePage] cache parse error: $e\n$stack');
+          debugPrint('[首页] 缓存解析失败：$e');
         }
       }
     }
@@ -342,12 +340,9 @@ class _HomePageState extends State<HomePage>
       _isRefreshing.value = false;
       _preloadHomeCovers();
       debugPrint(
-        '[HomePage#$_instanceId] loadAll done: '
-        'favorites=${_favoriteSongs.value.length} '
-        'history=${_recentSongs.value.length} '
-        'albums=${_recentAlbums.value.length} '
-        'playlists=${_playlists.value.length} '
-        'tracks=${_recentTracks.value.length}',
+        '[首页] 加载完成：收藏 ${_favoriteSongs.value.length} · 历史 ${_recentSongs.value.length} '
+        '· 专辑 ${_recentAlbums.value.length} · 歌单 ${_playlists.value.length} '
+        '· 歌曲 ${_recentTracks.value.length}',
       );
       // 写回缓存（永久保留，下次启动仍用于渲染）
       try {
@@ -364,7 +359,7 @@ class _HomePageState extends State<HomePage>
           jsonData: jsonEncode(data.toJson()),
         );
       } catch (e, stack) {
-        debugPrint('[HomePage] cache write error: $e\n$stack');
+        debugPrint('[首页] 写缓存失败：$e');
       }
     }
   }
@@ -574,7 +569,7 @@ class _HomePageState extends State<HomePage>
       );
       if (mounted) _recentAlbums.value = pageData.list;
     } catch (e, stack) {
-      debugPrint('[HomePage] albums error: $e\n$stack');
+      debugPrint('[首页] 专辑加载失败：$e');
     }
   }
 
@@ -589,7 +584,7 @@ class _HomePageState extends State<HomePage>
       final pageData = await _api.getPlaylistList(page: 1, size: 10);
       if (mounted) _playlists.value = pageData.list;
     } catch (e, stack) {
-      debugPrint('[HomePage] playlists error: $e\n$stack');
+      debugPrint('[首页] 歌单加载失败：$e');
     }
   }
 
@@ -658,7 +653,7 @@ class _HomePageState extends State<HomePage>
   void _playRoam() {
     final song = _heroSong;
     if (song == null) {
-      debugPrint('[HomePage] playRoam: no song available');
+      debugPrint('[首页] 漫游：没有可播歌曲');
       return;
     }
     unawaited(_extendAndPlay(song));
@@ -711,22 +706,19 @@ class _HomePageState extends State<HomePage>
         // mode: shuffle + roamId 直接传入 playQueue：playQueue 内部会清空
         // 再恢复 roamId，消除「返回后手动恢复」的时序窗口，确保点下一曲时
         // 走 roam-next 追加分支而非 getRoamStart 新开队列。
-        debugPrint(
-          '[HomePage] extendAndPlay queue=${songs.map((s) => s.title).join(',')} '
-          'roamId=$roamId',
-        );
+        debugPrint('[首页] 漫游播放：${songs.length} 首');
         await _player.playQueue(
           songs,
           startAt >= 0 ? startAt : 0,
           mode: PlaybackMode.shuffle,
           roamChainId: roamId,
         );
-        debugPrint('[HomePage] extendAndPlay done, roamId=$roamId');
+        debugPrint('[首页] 漫游队列已补全');
         // 后续走 PlayerService 内部漫游扩展逻辑（随机模式下播完/切歌追加下一首）
         _player.queueExtender = _roamQueueExtender;
       }
     } catch (e) {
-      debugPrint('[HomePage] roam play error: $e');
+      debugPrint('[首页] 漫游播放失败：$e');
       await _player.playQueue(
         [first],
         0,
@@ -1369,7 +1361,7 @@ class _HomePageState extends State<HomePage>
         final full = await _fetchFullSource(source, limit);
         if (full.isNotEmpty) queue = full;
       } catch (e) {
-        debugPrint('[HomePage] fetch full queue error: $e');
+        debugPrint('[首页] 拉取完整队列失败：$e');
       }
     }
     if (!mounted) return;

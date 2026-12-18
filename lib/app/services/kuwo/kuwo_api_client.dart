@@ -76,7 +76,7 @@ class KuwoApiClient {
           }
         }
       } catch (e) {
-        debugPrint('[Kuwo] 取 kw_token 失败：$e');
+        debugPrint('[酷我] 取 kw_token 失败：$e');
       } finally {
         _tokenInflight = null;
       }
@@ -127,7 +127,7 @@ class KuwoApiClient {
         ? (res.data as String)
         : jsonEncode(res.data);
     debugPrint(
-      '[Kuwo] www $path status=${res.statusCode} '
+      '[酷我] www $path status=${res.statusCode} '
       'body=${head.length > 200 ? head.substring(0, 200) : head}',
     );
     return null;
@@ -147,7 +147,7 @@ class KuwoApiClient {
       final songs = await _searchRs(kw, limit);
       if (songs.isNotEmpty) return songs;
     } catch (e) {
-      debugPrint('[Kuwo] r.s 搜索异常：$e');
+      debugPrint('[酷我] r.s 搜索异常：$e');
     }
     // 兜底：www（多数时候回 illegal，留着以防哪天 r.s 挂了）。
     try {
@@ -158,7 +158,7 @@ class KuwoApiClient {
       });
       return _parseList(data?['list']);
     } catch (e) {
-      debugPrint('[Kuwo] www 搜索异常：$e');
+      debugPrint('[酷我] www 搜索异常：$e');
       return const [];
     }
   }
@@ -224,7 +224,7 @@ class KuwoApiClient {
         if (out.isNotEmpty) return out;
       }
     } catch (e) {
-      debugPrint('[Kuwo] 榜单目录异常：$e');
+      debugPrint('[酷我] 榜单目录异常：$e');
     }
     return _rankCatalogLegacy();
   }
@@ -259,7 +259,7 @@ class KuwoApiClient {
             ),
       ];
     } catch (e) {
-      debugPrint('[Kuwo] 榜单目录异常：$e');
+      debugPrint('[酷我] 榜单目录异常：$e');
       return const [];
     }
   }
@@ -290,7 +290,7 @@ class KuwoApiClient {
         return out.length <= limit ? out : out.sublist(0, limit);
       }
     } catch (e) {
-      debugPrint('[Kuwo] wapi 榜单歌异常：$e');
+      debugPrint('[酷我] wapi 榜单歌异常：$e');
     }
     return _bangSongsLegacy(bangId, limit: limit, onPage: onPage);
   }
@@ -322,7 +322,7 @@ class KuwoApiClient {
       onPage?.call(page);
       return await _fillCovers(page);
     } catch (e) {
-      debugPrint('[Kuwo] 榜单歌异常：$e');
+      debugPrint('[酷我] 榜单歌异常：$e');
       return const [];
     }
   }
@@ -353,7 +353,7 @@ class KuwoApiClient {
             ),
       ];
     } catch (e) {
-      debugPrint('[Kuwo] 推荐歌单异常：$e');
+      debugPrint('[酷我] 推荐歌单异常：$e');
       return const [];
     }
   }
@@ -380,7 +380,7 @@ class KuwoApiClient {
       }
       return out;
     } catch (e) {
-      debugPrint('[Kuwo] 歌单分类异常：$e');
+      debugPrint('[酷我] 歌单分类异常：$e');
       return const {};
     }
   }
@@ -400,7 +400,7 @@ class KuwoApiClient {
       final list = data is Map ? data['data'] : null;
       return _playlistCards(list);
     } catch (e) {
-      debugPrint('[Kuwo] 分类歌单异常：$e');
+      debugPrint('[酷我] 分类歌单异常：$e');
       return const [];
     }
   }
@@ -443,7 +443,7 @@ class KuwoApiClient {
             ),
       ];
     } catch (e) {
-      debugPrint('[Kuwo] 歌手目录异常：$e');
+      debugPrint('[酷我] 歌手目录异常：$e');
       return const [];
     }
   }
@@ -476,7 +476,7 @@ class KuwoApiClient {
       }
       return out.length <= limit ? out : out.sublist(0, limit);
     } catch (e) {
-      debugPrint('[Kuwo] 歌手歌曲异常：$e');
+      debugPrint('[酷我] 歌手歌曲异常：$e');
       return const [];
     }
   }
@@ -521,7 +521,7 @@ class KuwoApiClient {
       if (!identical(filled, clipped)) onPage?.call(filled);
       return filled;
     } catch (e) {
-      debugPrint('[Kuwo] 歌单歌异常：$e');
+      debugPrint('[酷我] 歌单歌异常：$e');
       return const [];
     }
   }
@@ -611,7 +611,7 @@ class KuwoApiClient {
       if (lrclist is! List || lrclist.isEmpty) return null;
       return _linesToLrc(lrclist);
     } catch (e) {
-      debugPrint('[Kuwo] 歌词异常：$e');
+      debugPrint('[酷我] 歌词异常：$e');
       return null;
     }
   }
@@ -639,11 +639,11 @@ class KuwoApiClient {
       }
       final lrc = decodeLrcx(packed);
       if (lrc == null) {
-        debugPrint('[Kuwo] lrcx 没有歌词 rid=$rid');
+        debugPrint('[酷我] lrcx 没有歌词 rid=$rid');
       }
       return lrc;
     } catch (e) {
-      debugPrint('[Kuwo] lrcx 异常 rid=$rid $e');
+      debugPrint('[酷我] lrcx 异常 rid=$rid $e');
       return null;
     }
   }
@@ -787,7 +787,7 @@ class KuwoApiClient {
       }
       return const [];
     } catch (e) {
-      debugPrint('[Kuwo] 我的歌单异常：$e');
+      debugPrint('[酷我] 我的歌单异常：$e');
       return const [];
     }
   }
@@ -880,17 +880,6 @@ class KuwoApiClient {
         });
         final info = json is Map ? json['info'] : null;
         final list = info is Map ? info['musiclist'] : null;
-        if (pn == 0 && list is List && list.isNotEmpty) {
-          final first = list.first;
-          if (first is Map) {
-            final j = first.cast<String, dynamic>();
-            debugPrint(
-              '[Kuwo] pl3_getlist 首曲字段: pic=${j['pic']} '
-              'albumpic=${j['albumpic']} web_albumpic_short=${j['web_albumpic_short']} '
-              'hts_MVPIC=${j['hts_MVPIC']} pic120=${j['pic120']} keys=${j.keys.join(',')}',
-            );
-          }
-        }
         final batch = _parseList(list);
         if (batch.isEmpty) break;
         var added = 0;
@@ -908,13 +897,9 @@ class KuwoApiClient {
       // 之前直接 return，导致登录后的收藏/我的歌单全是没有封面的灰块。
       final filled = await _fillCovers(clipped);
       if (!identical(filled, clipped)) onPage?.call(filled);
-      debugPrint(
-        '[Kuwo] 我的歌单 ${filled.length} 首，前3首 coverUrl='
-        '${[for (final s in filled.take(3)) '${s.name}:${s.coverUrl ?? '(null)'}'].join(' | ')}',
-      );
       return filled;
     } catch (e) {
-      debugPrint('[Kuwo] 我的歌单曲目异常：$e');
+      debugPrint('[酷我] 我的歌单曲目异常：$e');
       return const [];
     }
   }

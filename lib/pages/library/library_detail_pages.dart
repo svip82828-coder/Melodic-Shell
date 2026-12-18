@@ -240,7 +240,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage>
         _isRefreshing.value = false;
         return;
       } catch (e) {
-        debugPrint('[ArtistDetailPage] API error: $e');
+        debugPrint('[歌手] API error: $e');
         // Fall through to fallback
       }
     }
@@ -738,7 +738,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
         _loading.value = false;
         return;
       } catch (e) {
-        debugPrint('[AlbumDetailPage] API error: $e');
+        debugPrint('[专辑] API error: $e');
         // Fall through to fallback
       }
     }

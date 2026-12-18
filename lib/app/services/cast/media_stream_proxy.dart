@@ -61,16 +61,16 @@ class MediaStreamProxy {
         _handle,
         onError: (Object e, StackTrace st) {
           if (kDebugMode) {
-            debugPrint('[MediaStreamProxy] server error: $e\n$st');
+            debugPrint('[投屏代理] server error: $e\n$st');
           }
         },
       );
       if (kDebugMode) {
-        debugPrint('[MediaStreamProxy] started at $_proxyBase');
+        debugPrint('[投屏代理] started at $_proxyBase');
       }
       return _proxyBase;
     } catch (e) {
-      if (kDebugMode) debugPrint('[MediaStreamProxy] start failed: $e');
+      if (kDebugMode) debugPrint('[投屏代理] start failed: $e');
       _server = null;
       _token = null;
       _proxyBase = '';
@@ -170,7 +170,7 @@ class MediaStreamProxy {
       await _forward(request, target, _upstreamHeaders);
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[MediaStreamProxy] handle error: $e');
+        debugPrint('[投屏代理] handle error: $e');
       }
       _respondInternalError(request);
     }

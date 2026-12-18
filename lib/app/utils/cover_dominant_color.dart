@@ -45,7 +45,7 @@ class CoverDominantColor {
         .timeout(
           _timeout,
           onTimeout: () {
-            debugPrint('[CoverColor] 取色超时 $coverId');
+            debugPrint('[封面取色] 取色超时 $coverId');
             return null;
           },
         )
@@ -62,7 +62,6 @@ class CoverDominantColor {
             coverId,
             size: FeiNiuApiClient.coverRequestSize,
           );
-    debugPrint('[CoverColor] 开始取色 $url');
     try {
       // 交给 SDK 自带的 ColorScheme.fromImageProvider —— 它内部会把图缩到
       // 112px 再做 Celebi 量化，拿到的是「这张图的主色」而不是平均出来的
@@ -85,12 +84,12 @@ class CoverDominantColor {
       // Color.toString() 在 release 下只给 "Instance of 'Color'"，
       // 打十六进制才看得出取到的是什么颜色。
       debugPrint(
-        '[CoverColor] 取色成功 #'
+        '[封面取色] 完成 #'
         '${color.toARGB32().toRadixString(16).padLeft(8, '0')}',
       );
       return color;
     } catch (e) {
-      debugPrint('[CoverColor] 取色失败 $url：$e');
+      debugPrint('[封面取色] 失败：$e');
       return null;
     }
   }

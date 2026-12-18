@@ -304,7 +304,7 @@ class _PlaylistsPageState extends State<PlaylistsPage>
         }
       }
     } catch (e) {
-      debugPrint('[PlaylistsPage] load error: $e');
+      debugPrint('[歌单] load error: $e');
       if (mounted) {
         _isRefreshing.value = false;
         _loading.value = false;
@@ -460,7 +460,7 @@ class _PlaylistsPageState extends State<PlaylistsPage>
       AppToast.show(context, count > 0 ? '已清除 $count 首无效歌曲' : '未发现无效歌曲');
       await _load();
     } catch (e) {
-      debugPrint('[PlaylistsPage] purge invalid tracks error: $e');
+      debugPrint('[歌单] purge invalid tracks error: $e');
       if (!mounted) return;
       AppToast.show(context, '清除失败', type: ToastType.error);
     }
@@ -1115,7 +1115,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
       _originalSongs.value = List<SongEntity>.from(songs);
       _loading.value = false;
     } catch (e) {
-      debugPrint('[PlaylistDetailPage] load error: $e');
+      debugPrint('[歌单详情] load error: $e');
       if (mounted) _loading.value = false;
     }
   }
@@ -1218,7 +1218,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
         ..removeAll(idSet);
       AppToast.show(context, '已移除 ${ids.length} 首');
     } catch (e) {
-      debugPrint('[PlaylistDetailPage] remove tracks error: $e');
+      debugPrint('[歌单详情] remove tracks error: $e');
       if (!mounted) return;
       AppToast.show(context, '移除失败', type: ToastType.error);
     }
@@ -2432,7 +2432,7 @@ class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
       widget.onCoverUploaded?.call(coverId);
       if (mounted) AppToast.show(context, '封面上传成功');
     } catch (e) {
-      debugPrint('[PlaylistNameDialog] upload cover error: $e');
+      debugPrint('[歌单命名] upload cover error: $e');
       if (mounted) {
         AppToast.show(context, '封面上传失败', type: ToastType.error);
       }

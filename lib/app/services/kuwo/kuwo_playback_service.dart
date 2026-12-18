@@ -153,7 +153,7 @@ class KuwoPlaybackService {
         );
       }
     } catch (e) {
-      debugPrint('[Kuwo] 取址异常 $rid：$e');
+      debugPrint('[酷我] 取址异常 $rid：$e');
     }
     if (url == null || url.isEmpty) {
       if (!UnblockSourceService.instance.isRateLimited) {
@@ -232,7 +232,7 @@ class KuwoPlaybackService {
       }
       playable.add(song);
     }
-    debugPrint('[Kuwo] 队列 ${songs.length} 首：可播 ${playable.length}，跳过 $dropped');
+    debugPrint('[播放队列] 酷我：${songs.length} 首（可播 ${playable.length}，跳过 $dropped）');
     return playable;
   }
 

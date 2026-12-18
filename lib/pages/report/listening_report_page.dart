@@ -101,7 +101,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
       }
     } catch (e) {
       // cookie 注入失败不阻塞报告（仅封面图可能加载失败）
-      debugPrint('[Report] cookie inject failed: $e');
+      debugPrint('[报告] cookie inject failed: $e');
     }
   }
 
@@ -119,7 +119,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
         }
       }
     } catch (e) {
-      debugPrint('[Report] setAcceptThirdPartyCookies failed: $e');
+      debugPrint('[报告] setAcceptThirdPartyCookies failed: $e');
     }
   }
 
@@ -130,7 +130,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
       final dir = await getApplicationDocumentsDirectory();
       final file = File(p.join(dir.path, 'report_payload_dump.json'));
       await file.writeAsString(jsonEncode(payload), flush: true);
-      debugPrint('[Report] payload dumped to ${file.path}');
+      debugPrint('[报告] payload dumped to ${file.path}');
 
       // 打印 pic 字段摘要到 logcat
       final req0 = (payload['req_0'] as Map?)?['data'] as Map?;
@@ -157,10 +157,10 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
             }
           }
         }
-        debugPrint('[Report] PICS ${samplePics.join(' | ')}');
+        debugPrint('[报告] PICS ${samplePics.join(' | ')}');
       }
     } catch (e) {
-      debugPrint('[Report] payload dump failed: $e');
+      debugPrint('[报告] payload dump failed: $e');
     }
   }
 
@@ -216,16 +216,16 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
             // —— 诊断：捕获子资源（封面图）加载失败，定位 cookie 鉴权问题 ——
             onWebResourceError: (error) {
               debugPrint(
-                '[Report] resource error: ${error.url} code=${error.errorCode} ${error.description}',
+                '[报告] resource error: ${error.url} code=${error.errorCode} ${error.description}',
               );
             },
             onHttpError: (error) {
               debugPrint(
-                '[Report] http error: ${error.response?.uri} status=${error.response?.statusCode}',
+                '[报告] http error: ${error.response?.uri} status=${error.response?.statusCode}',
               );
             },
             onPageFinished: (url) {
-              debugPrint('[Report] page finished: $url');
+              debugPrint('[报告] page finished: $url');
               // —— payload 注入：把报告数据经 localStorage 交给页面 ——
               // URL 不带 payload（避免 2MB 上限）。页面首次加载完成后把 JSON
               // 写入 localStorage 并 reload，index.html 从 localStorage 读取。
@@ -233,7 +233,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
               final pending = _pendingPayloadJson;
               if (pending != null && !_payloadInjected) {
                 _payloadInjected = true;
-                debugPrint('[Report] injecting payload via localStorage (${pending.length} chars)');
+                debugPrint('[报告] injecting payload via localStorage (${pending.length} chars)');
                 _controller?.runJavaScript('''
                   (function(){
                     try {
@@ -273,11 +273,11 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
         _controller!.addJavaScriptChannel(
           'ReportDiag',
           onMessageReceived: (message) {
-            debugPrint('[Report][JS] ${message.message}');
+            debugPrint('[报告][JS] ${message.message}');
           },
         );
       } catch (e) {
-        debugPrint('[Report] addJavaScriptChannel failed: $e');
+        debugPrint('[报告] addJavaScriptChannel failed: $e');
       }
       // 收藏年度歌单：网页点「收藏年度歌单」→ JS channel 通知 → App 创建歌单并加歌
       try {
@@ -288,7 +288,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
           },
         );
       } catch (e) {
-        debugPrint('[Report] ReportBridge channel failed: $e');
+        debugPrint('[报告] ReportBridge channel failed: $e');
       }
       // Android：允许混合内容。报告页在 HTTPS（GitHub Pages），但 FeiNiu
       // 服务器可能是 HTTP（内网），否则 HTTP 封面图会被浏览器拦截。
@@ -323,7 +323,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
   /// [raw] 为网页传来的 JSON：`{"name":"2026年度音乐","songIds":["<guid>",...]}`。
   /// 用 FeiNiu 歌单 API 创建歌单并批量加歌，成功后提示。
   Future<void> _handleCollectPlaylist(String raw) async {
-    debugPrint('[Report] collect playlist: ${raw.length} chars');
+    debugPrint('[报告] collect playlist: ${raw.length} chars');
     try {
       final msg = jsonDecode(raw) as Map<String, dynamic>;
       final name = (msg['name'] as String? ?? '').trim();
@@ -332,13 +332,13 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
           .where((g) => g.isNotEmpty)
           .toList();
       if (name.isEmpty || songIds.isEmpty) {
-        debugPrint('[Report] collect skipped: name/songIds empty');
+        debugPrint('[报告] collect skipped: name/songIds empty');
         return;
       }
       final playlistService = FeiNiuPlaylistService.instance;
       // 创建歌单（无自定义封面时服务器自动分配）
       final playlist = await playlistService.createPlaylist(name);
-      debugPrint('[Report] playlist created: ${playlist.guid} ${playlist.name}');
+      debugPrint('[报告] playlist created: ${playlist.guid} ${playlist.name}');
       // 批量加歌（分片避免单次请求过大）
       for (var i = 0; i < songIds.length; i += 50) {
         final chunk = songIds.sublist(
@@ -350,7 +350,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
       if (!mounted) return;
       AppToast.show(context, '已创建歌单「$name」并添加 ${songIds.length} 首歌');
     } catch (e) {
-      debugPrint('[Report] collect playlist failed: $e');
+      debugPrint('[报告] collect playlist failed: $e');
       if (!mounted) return;
       AppToast.show(context, '歌单创建失败，请稍后重试');
     }
@@ -364,7 +364,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
         platform.setMixedContentMode(MixedContentMode.alwaysAllow);
       }
     } catch (e) {
-      debugPrint('[Report] setMixedContentMode failed: $e');
+      debugPrint('[报告] setMixedContentMode failed: $e');
     }
   }
 
@@ -379,7 +379,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
         platform.setMediaPlaybackRequiresUserGesture(false);
       }
     } catch (e) {
-      debugPrint('[Report] setMediaPlaybackRequiresUserGesture failed: $e');
+      debugPrint('[报告] setMediaPlaybackRequiresUserGesture failed: $e');
     }
   }
 
@@ -391,7 +391,7 @@ class _ListeningReportPageState extends State<ListeningReportPage> {
         platform.clearCache();
       }
     } catch (e) {
-      debugPrint('[Report] clearCache failed: $e');
+      debugPrint('[报告] clearCache failed: $e');
     }
   }
 

@@ -112,7 +112,7 @@ class QQSource implements MusicSource {
     // 空结果不进缓存：上一版缓存了空列表，之后每次都直接返回空，
     // 连一条日志都不打，排查时看不出是「拉过了但没有」还是「压根没拉」。
     if (lists.isNotEmpty) _playlistCache = lists;
-    debugPrint('[QQSource] 推荐歌单 ${lists.length} 张');
+    debugPrint('[QQ] 推荐歌单 ${lists.length} 张');
     return lists;
   }
 
@@ -143,12 +143,12 @@ class QQSource implements MusicSource {
     if (lists.isEmpty) return const [];
     final tid = _api.favoriteTid(lists);
     if (tid == null) {
-      debugPrint('[QQSource] 歌单里没认出「我喜欢」，收藏留空');
+      debugPrint('[QQ] 歌单里没认出「我喜欢」，收藏留空');
       return const [];
     }
     final songs = await _api.playlistSongs(tid);
     final entities = [for (final s in songs) QQPlaybackService.toSongEntity(s)];
-    debugPrint('[QQSource] 我喜欢 ${entities.length} 首（tid=$tid）');
+    debugPrint('[QQ] 我喜欢 ${entities.length} 首（tid=$tid）');
     if (entities.isNotEmpty) _favoriteCache = entities;
     return entities;
   }
@@ -159,7 +159,7 @@ class QQSource implements MusicSource {
     final songs = await _api.recommendSongs(limit: 60);
     final entities = [for (final s in songs) QQPlaybackService.toSongEntity(s)];
     if (entities.isNotEmpty) _songCache = entities;
-    debugPrint('[QQSource] 推荐歌曲 ${entities.length} 首');
+    debugPrint('[QQ] 推荐歌曲 ${entities.length} 首');
     return entities;
   }
 
@@ -173,7 +173,7 @@ class QQSource implements MusicSource {
       return [for (final s in songs) QQPlaybackService.toSongEntity(s)];
     } on QQApiException catch (e) {
       lastError = '排行榜读取失败：${e.message}';
-      debugPrint('[QQSource] topSongs error: ${e.message}');
+      debugPrint('[QQ] topSongs error: ${e.message}');
       return const [];
     }
   }
@@ -189,7 +189,7 @@ class QQSource implements MusicSource {
       ];
     } on QQApiException catch (e) {
       lastError = '排行榜读取失败：${e.message}';
-      debugPrint('[QQSource] toplists error: ${e.message}');
+      debugPrint('[QQ] toplists error: ${e.message}');
       return const [];
     }
   }
@@ -315,7 +315,7 @@ class QQSource implements MusicSource {
       return SourceHero(song: shuffled.first, queue: shuffled, label: '每日推荐');
     } on QQApiException catch (e) {
       lastError = '推荐读取失败：${e.message}';
-      debugPrint('[QQSource] hero error: ${e.message}');
+      debugPrint('[QQ] hero error: ${e.message}');
       return null;
     }
   }
@@ -345,7 +345,7 @@ class QQSource implements MusicSource {
       }
     } on QQApiException catch (e) {
       lastError = '读取失败：${e.message}';
-      debugPrint('[QQSource] feed $kind error: ${e.message}');
+      debugPrint('[QQ] feed $kind error: ${e.message}');
       return const [];
     }
   }
@@ -361,7 +361,7 @@ class QQSource implements MusicSource {
       return [for (final s in songs) QQPlaybackService.toSongEntity(s)];
     } on QQApiException catch (e) {
       lastError = '搜索失败：${e.message}';
-      debugPrint('[QQSource] search error: ${e.message}');
+      debugPrint('[QQ] search error: ${e.message}');
       return const [];
     }
   }
@@ -389,7 +389,7 @@ class QQSource implements MusicSource {
           ),
       ];
     } on QQApiException catch (e) {
-      debugPrint('[QQSource] playlists error: ${e.message}');
+      debugPrint('[QQ] playlists error: ${e.message}');
       return const [];
     }
   }
@@ -413,7 +413,7 @@ class QQSource implements MusicSource {
       _playlistTagIds = ids;
       return groups;
     } on QQApiException catch (e) {
-      debugPrint('[QQSource] playlistCategoryGroups error: ${e.message}');
+      debugPrint('[QQ] playlistCategoryGroups error: ${e.message}');
       return const {};
     }
   }
@@ -434,7 +434,7 @@ class QQSource implements MusicSource {
           ),
       ];
     } on QQApiException catch (e) {
-      debugPrint('[QQSource] playlistsByCategory error: ${e.message}');
+      debugPrint('[QQ] playlistsByCategory error: ${e.message}');
       return const [];
     }
   }
@@ -473,7 +473,7 @@ class QQSource implements MusicSource {
       final songs = await _api.playlistSongs(tid);
       return [for (final s in songs) QQPlaybackService.toSongEntity(s)];
     } on QQApiException catch (e) {
-      debugPrint('[QQSource] playlistSongs error: ${e.message}');
+      debugPrint('[QQ] playlistSongs error: ${e.message}');
       return const [];
     }
   }

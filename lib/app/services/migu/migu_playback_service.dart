@@ -147,7 +147,7 @@ class MiguPlaybackService {
         );
       }
     } catch (e) {
-      debugPrint('[Migu] 取址异常 $copyrightId：$e');
+      debugPrint('[咪咕] 取址异常 $copyrightId：$e');
     }
     if (url == null || url.isEmpty) {
       if (!UnblockSourceService.instance.isRateLimited) {
@@ -195,7 +195,7 @@ class MiguPlaybackService {
       }
       playable.add(song);
     }
-    debugPrint('[Migu] 队列 ${songs.length} 首：可播 ${playable.length}，跳过 $dropped');
+    debugPrint('[播放队列] 咪咕：${songs.length} 首（可播 ${playable.length}，跳过 $dropped）');
     return playable;
   }
 

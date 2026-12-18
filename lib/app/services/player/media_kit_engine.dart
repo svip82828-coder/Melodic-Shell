@@ -161,7 +161,7 @@ class MediaKitEngine implements PlayerEngine {
       final dynamic nativePlayer = player.platform;
       await nativePlayer.setProperty('cache-on-disk', 'no');
     } catch (e) {
-      debugPrint('[MediaKitEngine] disable disk cache failed: $e');
+      debugPrint('[播放引擎] disable disk cache failed: $e');
     }
     // 整首预读：cache-secs=120 时 demuxer 只在播放头前面维持一小段，
     // 进度条的缓冲灰条会贴着唱到的位置才往前长。拉到 1 小时，并放开
@@ -176,7 +176,7 @@ class MediaKitEngine implements PlayerEngine {
         '${192 * 1024 * 1024}',
       );
     } catch (e) {
-      debugPrint('[MediaKitEngine] set readahead failed: $e');
+      debugPrint('[播放引擎] set readahead failed: $e');
     }
     // 订阅 mpv 原生日志：仅保留错误级别（PlayerConfiguration.logLevel=error），
     // 诊断加载/解码失败的具体原因。不依赖 kDebugMode：release 版经 DebugLogService
@@ -263,7 +263,7 @@ class MediaKitEngine implements PlayerEngine {
         // 诊断：media_kit 可能在加载失败时也置 completed（mpv 端无法播放），
         // 导致 PlayerService 把它当"播完"前进而不是走 error 恢复。
         debugPrint(
-          '[MediaKitEngine] playlist completed index=$completedIndex '
+          '[播放引擎] playlist completed index=$completedIndex '
           'nativeIndex=${playlist.index}',
         );
       }
@@ -291,7 +291,7 @@ class MediaKitEngine implements PlayerEngine {
       );
       if (trailingDecodeError) {
         debugPrint(
-          '[MediaKitEngine] ignored trailing decode error '
+          '[播放引擎] ignored trailing decode error '
           'index=${state.playlist.index} '
           'position=${state.position.inMilliseconds} '
           'duration=${state.duration.inMilliseconds}',
@@ -309,7 +309,7 @@ class MediaKitEngine implements PlayerEngine {
           ? mediaKitUrlHint(medias[idx].uri)
           : '';
       debugPrint(
-        '[MediaKitEngine] error="$msg" index=$idx'
+        '[播放引擎] error="$msg" index=$idx'
         '${hint.isEmpty ? '' : ' url=$hint'}',
       );
       if (_errorCtl.isClosed) return;
@@ -363,11 +363,11 @@ class MediaKitEngine implements PlayerEngine {
         play: true,
       );
       debugPrint(
-        '[MediaKitEngine] recovered intermediate EOF '
+        '[播放引擎] recovered intermediate EOF '
         'completedIndex=$completedIndex targetIndex=$targetIndex',
       );
     } catch (e) {
-      debugPrint('[MediaKitEngine] intermediate EOF recovery failed: $e');
+      debugPrint('[播放引擎] intermediate EOF recovery failed: $e');
     } finally {
       if (_recoveringEofIndex == completedIndex) {
         _recoveringEofIndex = null;
@@ -475,7 +475,7 @@ class MediaKitEngine implements PlayerEngine {
     }
     // 等待期间用户可能已经切了队列，别把旧位置按到新歌上。
     if (generation != _loadGeneration) {
-      debugPrint('[MediaKitEngine] seek 放弃：等待期间队列已切换');
+      debugPrint('[播放引擎] seek 放弃：等待期间队列已切换');
       return;
     }
     await player.seek(target);
@@ -508,7 +508,7 @@ class MediaKitEngine implements PlayerEngine {
       landed = player.state.position;
     }
     debugPrint(
-      '[MediaKitEngine] seek 目标 ${target.inMilliseconds}ms，$waitDesc，'
+      '[播放引擎] seek 目标 ${target.inMilliseconds}ms，$waitDesc，'
       '${ok ? "已落到" : "3 秒内未落到目标，当前"} ${landed.inMilliseconds}ms',
     );
   }

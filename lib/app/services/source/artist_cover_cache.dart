@@ -80,7 +80,7 @@ class ArtistCoverCache {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(prefsKey, jsonEncode(_covers));
     } catch (e) {
-      debugPrint('[ArtistCoverCache] $prefsKey 保存失败：$e');
+      debugPrint('[封面缓存] $prefsKey 保存失败：$e');
     }
   }
 }

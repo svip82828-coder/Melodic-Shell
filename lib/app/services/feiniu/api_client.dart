@@ -55,7 +55,7 @@ class FeiNiuApiClient {
                   // Response，传 DioException 会抛「DioException 不是 Response」
                   // 类型错误 → 未捕获异常崩溃。
                   if (kDebugMode) {
-                    debugPrint('[ApiClient] Redirect follow failed: $e\n$st');
+                    debugPrint('[接口] Redirect follow failed: $e\n$st');
                   }
                   handler.reject(
                     e is DioException
@@ -247,7 +247,7 @@ class FeiNiuApiClient {
     if (depth >= 5) {
       if (kDebugMode) {
         debugPrint(
-          '[ApiClient] Redirect depth exceeded, returning last response',
+          '[接口] Redirect depth exceeded, returning last response',
         );
       }
       return response;
@@ -265,7 +265,7 @@ class FeiNiuApiClient {
 
     if (kDebugMode) {
       debugPrint(
-        '[ApiClient] 3xx → $redirectUri (depth=$depth) '
+        '[接口] 3xx → $redirectUri (depth=$depth) '
         'from ${response.requestOptions.uri}',
       );
     }
@@ -276,7 +276,7 @@ class FeiNiuApiClient {
     if (redirectUri == response.requestOptions.uri) {
       if (kDebugMode) {
         debugPrint(
-          '[ApiClient] Redirect loop detected: $redirectUri '
+          '[接口] Redirect loop detected: $redirectUri '
           '(HTTP ${response.statusCode})',
         );
       }
@@ -850,7 +850,7 @@ class FeiNiuApiClient {
     };
     if (sort != null && sort.isNotEmpty) params['sort'] = sort;
     debugPrint(
-      '[ApiClient] getArtistTracks artistGUID=$artistGUID page=$page size=$size',
+      '[接口] getArtistTracks artistGUID=$artistGUID page=$page size=$size',
     );
     final data = await _get(
       '/track/artist-detail/list',
@@ -1192,7 +1192,7 @@ class FeiNiuApiClient {
       return await _uploadPlaylistCoverBytes(imageBytes);
     } catch (e) {
       // 如果上传失败，返回空字符串，创建歌单时不带 coverId
-      if (kDebugMode) debugPrint('[ApiClient] uploadCover failed: $e');
+      if (kDebugMode) debugPrint('[接口] uploadCover failed: $e');
       return '';
     }
   }

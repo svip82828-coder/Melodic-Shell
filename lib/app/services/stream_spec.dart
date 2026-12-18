@@ -48,7 +48,7 @@ class StreamSpec {
       }
       return text;
     } catch (e) {
-      debugPrint('[StreamSpec] ${song.id} 探测失败：$e');
+      debugPrint('[流信息] ${song.id} 探测失败：$e');
       return null;
     }
   }

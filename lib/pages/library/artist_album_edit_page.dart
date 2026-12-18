@@ -174,7 +174,7 @@ class _ArtistAlbumEditPageState extends State<ArtistAlbumEditPage> {
       }
       setState(() => _pendingCoverPath = preview);
     } catch (e) {
-      debugPrint('[ArtistAlbumEditPage] search cover error: $e');
+      debugPrint('[编辑] search cover error: $e');
       if (mounted) {
         AppToast.show(context, '搜索封面失败：$e', type: ToastType.error);
       }
@@ -219,7 +219,7 @@ class _ArtistAlbumEditPageState extends State<ArtistAlbumEditPage> {
       await file.writeAsBytes(out);
       return file.path;
     } catch (e) {
-      debugPrint('[ArtistAlbumEditPage] download cover error: $e');
+      debugPrint('[编辑] download cover error: $e');
       return null;
     }
   }
@@ -261,7 +261,7 @@ class _ArtistAlbumEditPageState extends State<ArtistAlbumEditPage> {
       AppToast.show(context, '已保存');
       Navigator.of(context).pop(newName);
     } catch (e) {
-      debugPrint('[ArtistAlbumEditPage] save error: $e');
+      debugPrint('[编辑] save error: $e');
       if (mounted) {
         AppToast.show(
           context,

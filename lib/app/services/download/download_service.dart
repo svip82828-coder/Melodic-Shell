@@ -72,7 +72,7 @@ class DownloadService {
         // 老版本下载在内部私有目录，挪到外部可见目录（后台，不阻塞首帧）。
         unawaited(_migrateToVisibleDir());
       } catch (e) {
-        debugPrint('[Download] 载入下载记录失败：$e');
+        debugPrint('[下载] 载入下载记录失败：$e');
       } finally {
         _loaded = true;
         _loadFuture = null;
@@ -227,11 +227,11 @@ class DownloadService {
         moved++;
       }
       if (moved > 0) {
-        debugPrint('[Download] 迁移 $moved 个文件到 Music/Melodic');
+        debugPrint('[下载] 迁移 $moved 个文件到 Music/Melodic');
         _bumpRevision();
       }
     } catch (e) {
-      debugPrint('[Download] 迁移失败：$e');
+      debugPrint('[下载] 迁移失败：$e');
     }
   }
 
@@ -248,7 +248,7 @@ class DownloadService {
       );
       return saved;
     } catch (e) {
-      debugPrint('[Download] 写入 Music/Melodic 失败：$e');
+      debugPrint('[下载] 写入 Music/Melodic 失败：$e');
       return null;
     }
   }
@@ -348,7 +348,7 @@ class DownloadService {
             } catch (_) {}
             finalPath = saved;
           } else {
-            debugPrint('[Download] Music 副本没拿到可读路径，继续用应用内副本');
+            debugPrint('[下载] Music 副本没拿到可读路径，继续用应用内副本');
           }
         }
       }

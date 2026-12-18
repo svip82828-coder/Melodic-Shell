@@ -161,7 +161,7 @@ class _SongEditPageState extends State<SongEditPage> {
         if (track.discNo != null) _discNoController.text = track.discNo.toString();
       }
     } catch (e) {
-      debugPrint('[SongEditPage] load metadata error: $e');
+      debugPrint('[歌曲编辑] load metadata error: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -322,7 +322,7 @@ class _SongEditPageState extends State<SongEditPage> {
       });
       AppToast.show(context, '已选择封面，保存后生效');
     } catch (e) {
-      debugPrint('[SongEditPage] search cover error: $e');
+      debugPrint('[歌曲编辑] search cover error: $e');
       if (mounted) {
         AppToast.show(context, '搜索封面失败：$e', type: ToastType.error);
       }
@@ -363,7 +363,7 @@ class _SongEditPageState extends State<SongEditPage> {
       await file.writeAsBytes(out);
       return file.path;
     } catch (e) {
-      debugPrint('[SongEditPage] download cover error: $e');
+      debugPrint('[歌曲编辑] download cover error: $e');
       return null;
     }
   }
@@ -529,7 +529,7 @@ class _SongEditPageState extends State<SongEditPage> {
             AppToast.show(context, '已匹配并更新封面预览');
           }
         } catch (e) {
-          debugPrint('[SongEditPage] cover download error: $e');
+          debugPrint('[歌曲编辑] cover download error: $e');
           if (mounted) {
             AppToast.show(context, '封面预览失败，其余已匹配', type: ToastType.error);
           }
@@ -554,7 +554,7 @@ class _SongEditPageState extends State<SongEditPage> {
         }
       }
     } catch (e) {
-      debugPrint('[SongEditPage] match error: $e');
+      debugPrint('[歌曲编辑] match error: $e');
       if (mounted) {
         AppToast.show(context, '匹配失败：$e', type: ToastType.error);
       }
@@ -653,7 +653,7 @@ class _SongEditPageState extends State<SongEditPage> {
       AppToast.show(context, '已保存');
       Navigator.of(context).pop(updated);
     } catch (e) {
-      debugPrint('[SongEditPage] save error: $e');
+      debugPrint('[歌曲编辑] save error: $e');
       if (mounted) {
         AppToast.show(context, '保存失败：$e', type: ToastType.error);
       }
@@ -1217,7 +1217,7 @@ class _SongEditPageState extends State<SongEditPage> {
         AppToast.show(context, '该歌曲暂无歌词');
       }
     } catch (e) {
-      debugPrint('[SongEditPage] load lyrics error: $e');
+      debugPrint('[歌曲编辑] load lyrics error: $e');
       if (mounted) {
         AppToast.show(context, '读取歌词失败：$e', type: ToastType.error);
       }
@@ -1238,7 +1238,7 @@ class _SongEditPageState extends State<SongEditPage> {
       if (!mounted) return;
       _lyricsDirty = false;
     } catch (e) {
-      debugPrint('[SongEditPage] save lyrics error: $e');
+      debugPrint('[歌曲编辑] save lyrics error: $e');
       if (mounted) {
         AppToast.show(
           context,
@@ -1508,7 +1508,7 @@ class _ArtistPickerSheetState extends State<_ArtistPickerSheet> {
         _loading = false;
       });
     } catch (e) {
-      debugPrint('[ArtistPickerSheet] load error: $e');
+      debugPrint('[歌手选择] load error: $e');
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -1565,7 +1565,7 @@ class _ArtistPickerSheetState extends State<_ArtistPickerSheet> {
         AppToast.show(context, '已创建歌手「$name」');
       }
     } catch (e) {
-      debugPrint('[ArtistPickerSheet] create artist error: $e');
+      debugPrint('[歌手选择] create artist error: $e');
       if (mounted) {
         setState(() => _creating = false);
         AppToast.show(context, '创建失败：$e', type: ToastType.error);
@@ -1780,7 +1780,7 @@ class _GenrePickerSheetState extends State<_GenrePickerSheet> {
         _loading = false;
       });
     } catch (e) {
-      debugPrint('[GenrePickerSheet] load error: $e');
+      debugPrint('[分类选择] load error: $e');
       if (mounted) setState(() => _loading = false);
     }
   }

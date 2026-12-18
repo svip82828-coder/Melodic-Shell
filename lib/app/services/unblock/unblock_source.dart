@@ -103,7 +103,7 @@ class UnblockSourceService {
       if (cellular == _onCellular) return;
       _onCellular = cellular;
       debugPrint(
-        '[Unblock] 网络类型变化 → ${cellular ? "蜂窝数据" : "非蜂窝"}，'
+        '[取链] 网络类型变化 → ${cellular ? "蜂窝数据" : "非蜂窝"}，'
         '自动降音质${cellularDowngradeEnabled.value ? "已开启" : "未开启"}，'
         '当前取址音质=$effectiveQuality',
       );
@@ -118,7 +118,7 @@ class UnblockSourceService {
       _connectivitySub = Connectivity().onConnectivityChanged.listen(
         apply,
         onError: (Object e) {
-          debugPrint('[Unblock] 网络类型监听出错，降音质功能停用：$e');
+          debugPrint('[取链] 网络类型监听出错，降音质功能停用：$e');
         },
         cancelOnError: false,
       );
@@ -131,7 +131,7 @@ class UnblockSourceService {
             .catchError((Object _) {}),
       );
     } catch (e) {
-      debugPrint('[Unblock] 订阅网络类型失败，降音质功能停用：$e');
+      debugPrint('[取链] 订阅网络类型失败，降音质功能停用：$e');
     }
   }
 
@@ -302,7 +302,7 @@ class UnblockSourceService {
     );
     if (url != null && url.isNotEmpty) {
       _lastSourceLabel = '脚本';
-      debugPrint('[Unblock] 命中 $platform/$songId（脚本）');
+      debugPrint('[取链] 命中 $platform/$songId（脚本）');
       return url;
     }
     return null;
@@ -313,7 +313,7 @@ class UnblockSourceService {
     try {
       return await body();
     } catch (e) {
-      debugPrint('[Unblock] 竞速成员失败：$e');
+      debugPrint('[取链] 竞速成员失败：$e');
       return null;
     }
   }

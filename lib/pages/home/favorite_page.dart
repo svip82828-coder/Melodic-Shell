@@ -232,7 +232,7 @@ class _FavoritePageState extends State<FavoritePage>
         }
       }
     } catch (e) {
-      debugPrint('[FavoritePage] load error: $e');
+      debugPrint('[收藏] load error: $e');
       if (mounted) {
         _isRefreshing.value = false;
         if (_allSongs.value.isEmpty) _loading.value = false;

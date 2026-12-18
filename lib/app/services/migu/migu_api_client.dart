@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../source/migu_source.dart';
+import '../source/music_source_registry.dart';
 import 'migu_auth.dart';
 import 'migu_models.dart';
 
@@ -78,7 +80,7 @@ class MiguApiClient {
         final json = _decode(res.data);
         if (json is! Map || json['code'] != '000000') {
           if (pageNo == 1) {
-            debugPrint('[Migu] 搜索 code=${json is Map ? json['code'] : '?'}');
+            debugPrint('[咪咕] 搜索 code=${json is Map ? json['code'] : '?'}');
           }
           break;
         }
@@ -97,7 +99,7 @@ class MiguApiClient {
       }
       return out;
     } catch (e) {
-      debugPrint('[Migu] 搜索异常：$e');
+      debugPrint('[咪咕] 搜索异常：$e');
       return out;
     }
   }
@@ -131,7 +133,7 @@ class MiguApiClient {
       }
       return out;
     } catch (e) {
-      debugPrint('[Migu] 榜单异常：$e');
+      debugPrint('[咪咕] 榜单异常：$e');
       return const [];
     }
   }
@@ -180,7 +182,7 @@ class MiguApiClient {
         if (json is Map) walk(json['data']);
         if (out.isNotEmpty) return out;
       } catch (e) {
-        debugPrint('[Migu] 榜单目录异常($url)：$e');
+        debugPrint('[咪咕] 榜单目录异常($url)：$e');
       }
     }
     return const [];
@@ -227,7 +229,7 @@ class MiguApiClient {
       }
       return out;
     } catch (e) {
-      debugPrint('[Migu] 歌手标签异常：$e');
+      debugPrint('[咪咕] 歌手标签异常：$e');
       return const [];
     }
   }
@@ -258,7 +260,7 @@ class MiguApiClient {
       }
       return out;
     } catch (e) {
-      debugPrint('[Migu] 歌手列表异常：$e');
+      debugPrint('[咪咕] 歌手列表异常：$e');
       return const [];
     }
   }
@@ -293,7 +295,7 @@ class MiguApiClient {
       }
       return out;
     } catch (e) {
-      debugPrint('[Migu] 歌单分类异常：$e');
+      debugPrint('[咪咕] 歌单分类异常：$e');
       return const {};
     }
   }
@@ -343,7 +345,7 @@ class MiguApiClient {
       if (json is Map) walk(json['data']);
       return out;
     } catch (e) {
-      debugPrint('[Migu] 歌单广场异常：$e');
+      debugPrint('[咪咕] 歌单广场异常：$e');
       return const [];
     }
   }
@@ -377,7 +379,7 @@ class MiguApiClient {
       }
       return out.length <= limit ? out : out.sublist(0, limit);
     } catch (e) {
-      debugPrint('[Migu] 歌单歌异常：$e');
+      debugPrint('[咪咕] 歌单歌异常：$e');
       return const [];
     }
   }
@@ -413,7 +415,7 @@ class MiguApiClient {
       }
       return null;
     } catch (e) {
-      debugPrint('[Migu] 找歌手异常：$e');
+      debugPrint('[咪咕] 找歌手异常：$e');
       return null;
     }
   }
@@ -448,7 +450,7 @@ class MiguApiClient {
       }
       return out.length <= limit ? out : out.sublist(0, limit);
     } catch (e) {
-      debugPrint('[Migu] 歌手歌曲异常：$e');
+      debugPrint('[咪咕] 歌手歌曲异常：$e');
       return const [];
     }
   }
@@ -468,7 +470,7 @@ class MiguApiClient {
       if (lrc.isEmpty || !lrc.contains(RegExp(r'\[\d{1,2}:\d{2}'))) return null;
       return lrc;
     } catch (e) {
-      debugPrint('[Migu] 歌词异常：$e');
+      debugPrint('[咪咕] 歌词异常：$e');
       return null;
     }
   }
@@ -509,7 +511,12 @@ class MiguApiClient {
     final json = _decode(res.data);
     if (json is! Map) throw MiguApiException('响应格式异常');
     final code = '${json['code'] ?? ''}';
-    if (code == '290001') throw MiguApiException('咪咕登录已失效，请重新扫码');
+    if (code == '290001') {
+      await auth.markSessionExpired();
+      MiguSource.instance.reset();
+      MusicSourceRegistry.instance.notifyContentChanged();
+      throw MiguApiException('咪咕登录已失效，请重新扫码');
+    }
     if (code.isNotEmpty && code != '000000') {
       throw MiguApiException('${json['info'] ?? code}');
     }

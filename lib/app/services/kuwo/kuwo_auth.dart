@@ -124,7 +124,7 @@ class KuwoAuth {
       final json = _asMap(res.data);
       final token = json?['token']?.toString() ?? '';
       if (json?['ret'] != 0 || token.isEmpty) {
-        debugPrint('[KuwoAuth] token 失败：${res.data}');
+        debugPrint('[酷我登录] token 失败：${res.data}');
         return null;
       }
       final img = await _dio.get<List<int>>(
@@ -133,13 +133,13 @@ class KuwoAuth {
       );
       final bytes = img.data;
       if (bytes == null || bytes.length < 32 || bytes[0] != 0xFF) {
-        debugPrint('[KuwoAuth] 二维码不是图片：${bytes?.length}');
+        debugPrint('[酷我登录] 二维码不是图片：${bytes?.length}');
         return null;
       }
       _token = token;
       return Uint8List.fromList(bytes);
     } catch (e) {
-      debugPrint('[KuwoAuth] 取码失败：$e');
+      debugPrint('[酷我登录] 取码失败：$e');
       return null;
     }
   }
@@ -184,7 +184,7 @@ class KuwoAuth {
       ]);
       if (uid.isEmpty || sid.isEmpty) {
         final msg = json['msg']?.toString();
-        debugPrint('[KuwoAuth] 未识别的登录返回：$json');
+        debugPrint('[酷我登录] 未识别的登录返回：$json');
         return KuwoScanResult(
           KuwoScanState.error,
           message: (msg == null || msg.isEmpty) ? '扫码后没拿到登录信息' : msg,
@@ -197,7 +197,7 @@ class KuwoAuth {
       await _persist();
       return KuwoScanResult(KuwoScanState.success, nickname: nickname);
     } catch (e) {
-      debugPrint('[KuwoAuth] 轮询失败：$e');
+      debugPrint('[酷我登录] 轮询失败：$e');
       return const KuwoScanResult(KuwoScanState.waiting);
     }
   }

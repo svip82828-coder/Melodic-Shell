@@ -92,7 +92,7 @@ class MediaNotificationService {
   }
 
   static void _debugLog(String message) {
-    debugPrint('[MediaNotification] $message');
+    debugPrint('[通知] $message');
   }
 }
 
@@ -191,7 +191,7 @@ class _FeiNiuAudioHandler extends BaseAudioHandler
 
   void _debugLog(String message) {
     // 使用 debugPrint 让日志在 DebugLogService 开启时可见
-    debugPrint('[MediaNotification] $message');
+    debugPrint('[通知] $message');
   }
 
   // ---- 封面图本地缓存 ----
@@ -988,7 +988,7 @@ class _FeiNiuAudioHandler extends BaseAudioHandler
     if (songId != _lastSongId) {
       _lastSongId = songId;
       _currentLyricLine = null;
-      _debugLog('song changed to ${snap.song?.title ?? 'none'}');
+      _debugLog('切歌：${snap.song?.title ?? '无'}');
     }
 
     if (songChanged) {

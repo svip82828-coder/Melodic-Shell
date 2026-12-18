@@ -6,6 +6,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_js/flutter_js.dart';
 
+import '../../utils/log_counter.dart';
+
+/// 脚本取址超时/失败的折叠日志（预取时每首一条太吵）。
+final LogCounter _scriptFailLog = LogCounter('脚本');
+
 /// 聆澜取址 URL 里的平台代号。不是这条接口就返回 null。
 @visibleForTesting
 String? lianlanMusicSource(Uri uri) {
@@ -244,7 +249,7 @@ class _LxEngine {
       await inited.future.timeout(timeout ?? const Duration(seconds: 8));
       return true;
     } catch (e) {
-      debugPrint('[LX] 脚本加载失败（$scriptId）：$e');
+      debugPrint('[脚本] 加载失败（$scriptId）：$e');
       _initedWaiters.remove(scriptId);
       return false;
     }
@@ -382,7 +387,7 @@ class _LxEngine {
       );
     } catch (e) {
       if (e is TimeoutException) _lastTimedOut = true;
-      debugPrint('[LX] getMusicUrl 失败：$e');
+      _scriptFailLog.hit(e is TimeoutException ? '超时' : '出错');
       return null;
     } finally {
       _invokeWaiters.remove(reqId);
@@ -631,7 +636,7 @@ class _LxEngine {
       final status = resp.statusCode ?? 0;
       final handed = _deliverLxUrl(url, parsedBody, reqId);
       if (!handed) {
-        debugPrint('[LX] ${_lxBrief(url)} HTTP $status ${ms}ms');
+        debugPrint('[脚本] 请求失败 ${_lxBrief(url)} HTTP $status');
       }
       if (host.isNotEmpty && (resp.statusCode ?? 0) == 429) {
         final raw = resp.data is String ? resp.data as String : '';
@@ -657,7 +662,7 @@ class _LxEngine {
       } else if (host.isNotEmpty && kind == 'timeout') {
         _markHostDown(host, const Duration(minutes: 2), '超时');
       } else {
-        debugPrint('[LX] ${_lxBrief(url)} 请求失败');
+        debugPrint('[脚本] 请求失败：${_lxBrief(url)}');
       }
       _resolveHttp(id, e.toString(), null);
     }
@@ -678,7 +683,7 @@ class _LxEngine {
     final wait = duration.inMinutes >= 1
         ? '${duration.inMinutes} 分钟'
         : '${duration.inSeconds} 秒';
-    debugPrint('[LX] $host $reason，$wait内不再请求');
+    debugPrint('[脚本] $host $reason，$wait内不再请求');
   }
 
   void _noteLianlanFailure({
@@ -691,7 +696,7 @@ class _LxEngine {
         !_noChannel.containsKey(source) &&
         lianlanNoChannel(raw)) {
       _noChannel[source] = (statusCode: statusCode, body: body);
-      debugPrint('[LX] 聆澜 $source 无可用通道，本会话不再请求');
+      debugPrint('[脚本] 聆澜 $source 这个平台暂时没货，本次不再请求');
     }
     if (statusCode == 429 &&
         (_lianlanPausedUntil == null ||
@@ -700,7 +705,7 @@ class _LxEngine {
       _lianlanPausedUntil = DateTime.now().add(Duration(seconds: seconds));
       _lianlanPauseStatus = statusCode;
       _lianlanPauseBody = body;
-      debugPrint('[LX] 聆澜限流，$seconds 秒内不再请求');
+      debugPrint('[脚本] 聆澜限流，$seconds 秒内不再请求');
     }
   }
 
@@ -749,7 +754,7 @@ class _LxEngine {
       _rt.evaluate('globalThis.__lxHttpResolve($id, $errJson, $resJson);');
       _drain();
     } catch (e) {
-      debugPrint('[LX] HTTP 回灌失败：$e');
+      debugPrint('[脚本] HTTP 返回处理失败：$e');
     }
   }
 

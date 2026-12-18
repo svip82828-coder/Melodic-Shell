@@ -109,7 +109,7 @@ class NetEasePlaybackService {
 
       if (url == null) {
         _unresolvable.add(neteaseId);
-        debugPrint('[NetEase] $neteaseId 无可用播放地址（灰色/无版权/需要会员）');
+        debugPrint('[网易云] $neteaseId 无可用播放地址（灰色/无版权/需要会员）');
         return null;
       }
       PlaybackLogService.instance.log(
@@ -120,7 +120,7 @@ class NetEasePlaybackService {
             : '官方',
       );
       if ((info?.freeTrial ?? false) && identical(url, info?.url)) {
-        debugPrint('[NetEase] $neteaseId 只返回了试听片段');
+        debugPrint('[网易云] $neteaseId 只返回了试听片段');
       }
       // 网易云返回的直链有 http 和 https 两种，统一升到 https：
       // Android 9+ 默认禁止明文 HTTP，http 直链会被系统拦掉。
@@ -130,7 +130,7 @@ class NetEasePlaybackService {
       _cache[neteaseId] = _ResolvedUrl(secure, DateTime.now());
       return secure;
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEase] 取播放地址失败 $neteaseId：${e.message}');
+      debugPrint('[网易云] 取播放地址失败 $neteaseId：${e.message}');
       return null;
     }
   }
@@ -177,7 +177,7 @@ class NetEasePlaybackService {
       // 留着只会让每次起播多打一轮请求，去掉。
     } on NetEaseApiException catch (e) {
       // 批量失败就不要在这里拦人，交给播放时逐首解析。
-      debugPrint('[NetEase] 批量取地址失败，跳过预筛：${e.message}');
+      debugPrint('[网易云] 批量取地址失败，跳过预筛：${e.message}');
       return songs;
     }
 
@@ -244,8 +244,8 @@ class NetEasePlaybackService {
     // 只有零星几首给不出 → 那几首本来就下架了。
     final official = result.values.where((e) => e.url != null).length;
     debugPrint(
-      '[NetEase] 队列 ${songs.length} 首：本次问了 ${ids.length} 首，'
-      '官方 $official 首有地址，可播 ${playable.length} 首，跳过 $dropped 首',
+      '[播放队列] 网易云：${songs.length} 首（问了 ${ids.length} 首，'
+      '官方给了 $official 首，可播 ${playable.length}，跳过 $dropped）',
     );
     return playable;
   }

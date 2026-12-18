@@ -176,14 +176,14 @@ class QQAuth {
       _absorbCookies(response);
       final sig = _cookies['qrsig'] ?? '';
       if (sig.isEmpty) {
-        debugPrint('[QQAuth] 拿不到 qrsig，二维码作废');
+        debugPrint('[QQ登录] 拿不到 qrsig，二维码作废');
         return null;
       }
       _qrsig = sig;
       final data = response.data;
       return data == null ? null : Uint8List.fromList(data);
     } on DioException catch (e) {
-      debugPrint('[QQAuth] 取二维码失败：${e.message}');
+      debugPrint('[QQ登录] 取二维码失败：${e.message}');
       return null;
     }
   }

@@ -51,7 +51,7 @@ class KugouAuth {
         }
       }
     } catch (e) {
-      debugPrint('[KugouAuth] 读取本地登录态失败：$e');
+      debugPrint('[酷狗登录] 读取本地登录态失败：$e');
     }
     _ensureDevice();
     _apply();
@@ -176,7 +176,7 @@ class KugouAuth {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefsKey, jsonEncode(_data));
     } catch (e) {
-      debugPrint('[KugouAuth] 保存登录态失败：$e');
+      debugPrint('[酷狗登录] 保存登录态失败：$e');
     }
   }
 }

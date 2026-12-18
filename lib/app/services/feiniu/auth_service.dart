@@ -40,7 +40,7 @@ class AuthService {
       isLoggedIn.value = true;
       if (kDebugMode) {
         debugPrint(
-          '[AuthService] Restored session: $savedUsername @ ${FeiNiuApiClient.instance.baseUrl}',
+          '[登录] Restored session: $savedUsername @ ${FeiNiuApiClient.instance.baseUrl}',
         );
       }
     }
@@ -104,12 +104,12 @@ class AuthService {
       isLoggedIn.value = true;
 
       if (kDebugMode) {
-        debugPrint('[AuthService] Login successful: ${response.username}');
+        debugPrint('[登录] Login successful: ${response.username}');
       }
       return true;
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[AuthService] Login failed: $e');
+        debugPrint('[登录] Login failed: $e');
       }
       rethrow; // 让调用方处理具体错误
     } finally {
@@ -126,7 +126,7 @@ class AuthService {
     // 清除连接信息（含安全码）
     await AppFnConnectionSettings.clearConnection();
     if (kDebugMode) {
-      debugPrint('[AuthService] Logged out');
+      debugPrint('[登录] Logged out');
     }
   }
 

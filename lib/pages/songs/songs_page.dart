@@ -131,6 +131,22 @@ class _SongsPageState extends State<SongsPage>
     }
   }
 
+  /// 日志里用的中文排序说明。
+  String _sortLabel() {
+    final key = _sortKey.value;
+    final dir = _ascending.value ? '升序' : '降序';
+    switch (key) {
+      case 'title':
+        return '标题$dir';
+      case 'artist':
+        return '歌手$dir';
+      case 'duration':
+        return '时长$dir';
+      default:
+        return '时间$dir';
+    }
+  }
+
   /// 缓存键带上源 id。不带的话换到网易云会直接读出飞牛那份缓存 ——
   /// 「歌曲页还是飞牛的歌」有一半是这么来的。
   String _cacheKey() =>
@@ -147,7 +163,7 @@ class _SongsPageState extends State<SongsPage>
     final songs = favorites.isNotEmpty
         ? favorites
         : await _source.fullFeed(HomeFeed.latestSongs, limit: 200);
-    debugPrint('[SongsPage] 源=${_source.id} 取到 ${songs.length} 首');
+    debugPrint('[歌曲页] ${_source.label} 拉取到 ${songs.length} 首');
     // 一首都没有基本是没拿到（新装首启 iOS 还在弹联网授权、源还没就绪），
     // 不是真的空：抛出去，别把空列表写进缓存，交给 _scheduleEmptyRetry 重拉。
     if (songs.isEmpty) throw StateError('源 ${_source.id} 暂时没拿到歌');
@@ -207,9 +223,7 @@ class _SongsPageState extends State<SongsPage>
             CachedNetworkImageProvider(url, headers: isRemote ? null : headers),
             context,
           ).then((_) => loaded++).catchError((e) {
-            debugPrint(
-              '[SongsPage] cover precache failed song=${song.title} coverId=${song.coverId}: $e',
-            );
+            debugPrint('[歌曲页] 封面预缓存失败「${song.title}」：$e');
             return 0; // 预缓存失败静默，不阻断后续封面
           }),
         );
@@ -219,14 +233,14 @@ class _SongsPageState extends State<SongsPage>
     }
     if (loaded > 0 || skipped > 0) {
       debugPrint(
-        '[SongsPage] preloadCovers count=${songs.length} loaded=$loaded skipped=$skipped',
+        '[歌曲页] 预缓存封面：共 ${songs.length} 首，成功 $loaded，跳过 $skipped',
       );
     }
   }
 
   Future<void> _loadSongs({bool forceRefresh = false}) async {
     debugPrint(
-      '[SongsPage] _loadSongs forceRefresh=$forceRefresh sort=${_apiSortParam()}',
+      '[歌曲页] 加载歌曲（${forceRefresh ? "强制刷新" : "普通"}，排序 ${_sortLabel()}）',
     );
     _currentPage = 1;
     _hasMoreSongs = true;
@@ -239,7 +253,7 @@ class _SongsPageState extends State<SongsPage>
         return songs;
       }
       final sort = _apiSortParam();
-      debugPrint('[SongsPage] fetch page=1 size=$_pageSize sort=$sort');
+      debugPrint('[歌曲页] 飞牛 拉取第 1 页（每页 $_pageSize 首）');
       try {
         final pageData = await _api.getTrackList(
           page: 1,
@@ -247,13 +261,13 @@ class _SongsPageState extends State<SongsPage>
           sort: sort,
         );
         debugPrint(
-          '[SongsPage] fetch ok total=${pageData.total} items=${pageData.list.length}',
+          '[歌曲页] 飞牛 返回 ${pageData.list.length} 首（共 ${pageData.total} 首）',
         );
         final songs = pageData.list.map((t) {
           try {
             return _trackService.trackToSongEntity(t.toJson());
           } catch (e) {
-            debugPrint('[SongsPage] trackToSongEntity error: $e');
+            debugPrint('[歌曲页] 歌曲数据转换失败：$e');
             rethrow;
           }
         }).toList();
@@ -263,7 +277,7 @@ class _SongsPageState extends State<SongsPage>
             : songs.length >= _pageSize;
         return songs;
       } catch (e) {
-        debugPrint('[SongsPage] fetch error: $e');
+        debugPrint('[歌曲页] 拉取失败：$e');
         rethrow;
       }
     }
@@ -282,9 +296,9 @@ class _SongsPageState extends State<SongsPage>
           key: _cacheKey(),
           jsonData: jsonEncode(songs.map((s) => s.toMap()).toList()),
         );
-        debugPrint('[SongsPage] forceRefresh done, songs=${songs.length}');
+        debugPrint('[歌曲页] 刷新完成，共 ${songs.length} 首');
       } catch (e) {
-        debugPrint('[SongsPage] forceRefresh error: $e');
+        debugPrint('[歌曲页] 刷新失败：$e');
       } finally {
         if (mounted) _isRefreshing.value = false;
       }
@@ -297,7 +311,6 @@ class _SongsPageState extends State<SongsPage>
       void onData(List<SongEntity>? data) {
         if (mounted) {
           if (data != null) {
-            debugPrint('[SongsPage] onData songs=${data.length}');
             _songs.value = data;
             _isLoading.value = false;
             _preloadCovers(data);
@@ -318,18 +331,14 @@ class _SongsPageState extends State<SongsPage>
             final list = (jsonDecode(json) as List)
                 .map((e) => SongEntity.fromMap(e as Map<String, dynamic>))
                 .toList();
-            debugPrint('[SongsPage] cache parse ok, items=${list.length}');
             return list;
           } catch (e) {
-            debugPrint('[SongsPage] cache parse error: $e');
+            debugPrint('[歌曲页] 缓存解析失败：$e');
             rethrow;
           }
         },
         toJson: (data) {
           final json = jsonEncode(data.map((s) => s.toMap()).toList());
-          debugPrint(
-            '[SongsPage] toJson items=${data.length} size=${json.length}B',
-          );
           return json;
         },
         fetchCallback: onData,
@@ -337,9 +346,7 @@ class _SongsPageState extends State<SongsPage>
 
       if (cached != null) {
         // 缓存命中 → 全屏转圈消失，右上角转圈保持直到后台刷新结束
-        debugPrint(
-          '[SongsPage] cache hit, songs=${cached.length}, background refresh started',
-        );
+        debugPrint('[歌曲页] 命中缓存 ${cached.length} 首，后台刷新中');
         if (mounted) {
           _songs.value = cached;
           _isLoading.value = false;
@@ -347,18 +354,18 @@ class _SongsPageState extends State<SongsPage>
           // _isRefreshing 保持 true，后台刷新完成后 onData 会关掉
         }
       } else {
-        debugPrint('[SongsPage] cache miss, loaded from network');
+        debugPrint('[歌曲页] 无缓存，改为联网拉取');
       }
     } catch (e) {
-      debugPrint('[SongsPage] load error type=${e.runtimeType}: $e');
+      debugPrint('[歌曲页] 加载失败：$e');
       if (mounted) {
         _isRefreshing.value = false;
         if (_songs.value.isEmpty) {
           _isLoading.value = false;
-          debugPrint('[SongsPage] no cached data, showing empty state');
+          debugPrint('[歌曲页] 无缓存数据，先显示空列表');
           _scheduleEmptyRetry();
         } else {
-          debugPrint('[SongsPage] has stale data on screen, hiding refresher');
+          debugPrint('[歌曲页] 加载失败，保留旧列表');
         }
       }
     }
@@ -388,7 +395,7 @@ class _SongsPageState extends State<SongsPage>
         sort: sort,
       );
       debugPrint(
-        '[SongsPage] loadMore ok total=${pageData.total} items=${pageData.list.length}',
+        '[歌曲页] 加载更多：本页 ${pageData.list.length} 首，共 ${pageData.total} 首',
       );
       final songs = pageData.list
           .map((t) => _trackService.trackToSongEntity(t.toJson()))
@@ -398,7 +405,7 @@ class _SongsPageState extends State<SongsPage>
           ? _songs.value.length + songs.length < _totalSongs
           : songs.length >= _pageSize;
       debugPrint(
-        '[SongsPage] loadMore hasMore=$_hasMoreSongs currentTotal=${_songs.value.length}',
+        '[歌曲页] 加载更多后共 ${_songs.value.length} 首${_hasMoreSongs ? "，还有" : "，已全部加载"}',
       );
       if (mounted) {
         _songs.value = [..._songs.value, ...songs];
@@ -406,7 +413,7 @@ class _SongsPageState extends State<SongsPage>
       return songs.isNotEmpty;
     } catch (e) {
       _currentPage--;
-      debugPrint('[SongsPage] loadMore error type=${e.runtimeType}: $e');
+      debugPrint('[歌曲页] 加载更多失败：$e');
       return false;
     }
   }

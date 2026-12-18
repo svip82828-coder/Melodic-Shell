@@ -138,9 +138,9 @@ class DlnaCastService {
       await _api.initializeUpnpService();
       _serviceInitialized = true;
       _initFuture = null;
-      if (kDebugMode) debugPrint('[DlnaCastService] UPnP initialized');
+      if (kDebugMode) debugPrint('[投屏] UPnP initialized');
     } catch (e) {
-      if (kDebugMode) debugPrint('[DlnaCastService] UPnP init failed: $e');
+      if (kDebugMode) debugPrint('[投屏] UPnP init failed: $e');
       _serviceInitialized = false;
       _initFuture = null;
       rethrow;
@@ -195,7 +195,7 @@ class DlnaCastService {
     try {
       await _api.setVolume(device.udn, VolumeLevel(percentage: next));
     } catch (e) {
-      if (kDebugMode) debugPrint('[DlnaCastService] volume adjust failed: $e');
+      if (kDebugMode) debugPrint('[投屏] volume adjust failed: $e');
     }
   }
 
@@ -269,11 +269,11 @@ class DlnaCastService {
         ),
       );
       if (kDebugMode) {
-        debugPrint('[DlnaCastService] discovery started');
+        debugPrint('[投屏] discovery started');
       }
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[DlnaCastService] startDiscovery failed: $e');
+        debugPrint('[投屏] startDiscovery failed: $e');
       }
       state.value = DlnaCastState.idle;
     }
@@ -311,7 +311,7 @@ class DlnaCastService {
       final proxyUrl = await _resolveCastUrl(song);
       if (proxyUrl == null) {
         if (kDebugMode) {
-          debugPrint('[DlnaCastService] no castable url for ${song.title}');
+          debugPrint('[投屏] no castable url for ${song.title}');
         }
         return false;
       }
@@ -359,11 +359,11 @@ class DlnaCastService {
       unawaited(_setNativeVolumeCapture(true));
       onCastStart?.call();
       if (kDebugMode) {
-        debugPrint('[DlnaCastService] cast ${song.title} -> ${device.friendlyName}');
+        debugPrint('[投屏] cast ${song.title} -> ${device.friendlyName}');
       }
       return true;
     } catch (e) {
-      if (kDebugMode) debugPrint('[DlnaCastService] castTo failed: $e');
+      if (kDebugMode) debugPrint('[投屏] castTo failed: $e');
       return false;
     }
   }
@@ -415,7 +415,7 @@ class DlnaCastService {
     try {
       await _api.play(device.udn);
     } catch (e) {
-      if (kDebugMode) debugPrint('[DlnaCastService] play failed: $e');
+      if (kDebugMode) debugPrint('[投屏] play failed: $e');
     }
   }
 
@@ -425,7 +425,7 @@ class DlnaCastService {
     try {
       await _api.pause(device.udn);
     } catch (e) {
-      if (kDebugMode) debugPrint('[DlnaCastService] pause failed: $e');
+      if (kDebugMode) debugPrint('[投屏] pause failed: $e');
     }
   }
 
@@ -435,7 +435,7 @@ class DlnaCastService {
     try {
       await _api.stop(device.udn);
     } catch (e) {
-      if (kDebugMode) debugPrint('[DlnaCastService] stop failed: $e');
+      if (kDebugMode) debugPrint('[投屏] stop failed: $e');
     }
   }
 
@@ -448,7 +448,7 @@ class DlnaCastService {
         TimePosition(seconds: position.inSeconds),
       );
     } catch (e) {
-      if (kDebugMode) debugPrint('[DlnaCastService] seek failed: $e');
+      if (kDebugMode) debugPrint('[投屏] seek failed: $e');
     }
   }
 
@@ -462,7 +462,7 @@ class DlnaCastService {
         VolumeLevel(percentage: (volume.clamp(0.0, 1.0) * 100).round()),
       );
     } catch (e) {
-      if (kDebugMode) debugPrint('[DlnaCastService] setVolume failed: $e');
+      if (kDebugMode) debugPrint('[投屏] setVolume failed: $e');
     }
   }
 
@@ -501,7 +501,7 @@ class DlnaCastService {
       _castPollFailures = 0;
       castPosition.value = Duration.zero;
     } catch (e) {
-      if (kDebugMode) debugPrint('[DlnaCastService] loadSong failed: $e');
+      if (kDebugMode) debugPrint('[投屏] loadSong failed: $e');
     }
   }
 
@@ -531,7 +531,7 @@ class DlnaCastService {
     if (wasCasting && !silent) {
       onCastDisconnect?.call();
       if (reason != null && kDebugMode) {
-        debugPrint('[DlnaCastService] disconnected: $reason');
+        debugPrint('[投屏] disconnected: $reason');
       }
     }
   }
@@ -635,7 +635,7 @@ class DlnaCastService {
         if (_castPollFailures >= _castPollFailureThreshold) {
           if (kDebugMode) {
             debugPrint(
-              '[DlnaCastService] renderer unreachable after '
+              '[投屏] renderer unreachable after '
               '$_castPollFailures polls -> disconnect',
             );
           }
@@ -648,7 +648,7 @@ class DlnaCastService {
   /// 渲染器在歌曲中途停止（用户停止/退出电视端）→ 断开投屏。
   /// 触发 `onCastDisconnect` 恢复本机、清 `isCasting`，手机端不再显示投屏。
   void _handleCastStopped() {
-    if (kDebugMode) debugPrint('[DlnaCastService] renderer stopped mid-song');
+    if (kDebugMode) debugPrint('[投屏] renderer stopped mid-song');
     unawaited(disconnect(reason: null));
   }
 

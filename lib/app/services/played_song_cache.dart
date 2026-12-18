@@ -86,7 +86,7 @@ class PlayedSongCache {
         }
       }
     } catch (e) {
-      debugPrint('[PlayedSongs] 读取失败：$e');
+      debugPrint('[播放记录] 读取失败：$e');
     }
   }
 
@@ -132,7 +132,7 @@ class PlayedSongCache {
       final list = [for (final song in _songs.values) song.toMap()];
       await prefs.setString(_prefsKey, jsonEncode(list));
     } catch (e) {
-      debugPrint('[PlayedSongs] 保存失败：$e');
+      debugPrint('[播放记录] 保存失败：$e');
     }
   }
 

@@ -83,7 +83,7 @@ class AppToast {
         duration: duration,
       );
     } catch (e) {
-      debugPrint('[AppToast] 弹提示失败（不影响主流程）：$e');
+      debugPrint('[提示] 弹提示失败（不影响主流程）：$e');
     }
   }
 

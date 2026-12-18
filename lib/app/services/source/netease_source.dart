@@ -117,19 +117,19 @@ class NetEaseSource implements MusicSource {
     final stored = await _readPersistedUid();
     if (stored != null) {
       _uid = stored;
-      debugPrint('[NetEaseSource] uid=$stored（来自本地缓存）');
+      debugPrint('[网易云] uid=$stored（来自本地缓存）');
       return stored;
     }
     try {
       final user = await _api.account();
       _uid = user.userId;
       unawaited(_writePersistedUid(user.userId));
-      debugPrint('[NetEaseSource] uid=$_uid nickname=${user.nickname}');
+      debugPrint('[网易云] uid=$_uid nickname=${user.nickname}');
       return _uid;
     } on NetEaseApiException catch (e) {
       // 收藏 / 最近播放全靠 uid，这里失败会让两块同时空掉，必须记下来。
       lastError = '获取账号信息失败：${e.message}';
-      debugPrint('[NetEaseSource] account error: ${e.message} code=${e.code}');
+      debugPrint('[网易云] account error: ${e.message} code=${e.code}');
       return null;
     }
   }
@@ -164,20 +164,15 @@ class NetEaseSource implements MusicSource {
     if (uid == null) return null;
     try {
       final lists = await _api.userPlaylists(uid);
-      debugPrint('[NetEaseSource] userPlaylists count=${lists.length}');
       if (lists.isEmpty) {
         lastError = '账号下没有歌单';
         return null;
       }
       _likedPlaylistId = lists.first.id;
-      debugPrint(
-        '[NetEaseSource] liked playlist=${lists.first.name} '
-        'id=$_likedPlaylistId count=${lists.first.trackCount}',
-      );
       return _likedPlaylistId;
     } on NetEaseApiException catch (e) {
       lastError = '读取歌单失败：${e.message}';
-      debugPrint('[NetEaseSource] userPlaylists error: ${e.message}');
+      debugPrint('[网易云] userPlaylists error: ${e.message}');
       return null;
     }
   }
@@ -191,12 +186,12 @@ class NetEaseSource implements MusicSource {
       _categoryCache = groups;
       final total = groups.values.fold<int>(0, (n, v) => n + v.length);
       debugPrint(
-        '[NetEaseSource] 歌单分类 ${groups.length} 组 / $total 项'
+        '[网易云] 歌单分类 ${groups.length} 组 / $total 项'
         '（${groups.keys.join("、")}）',
       );
       return groups;
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEaseSource] playlistCategoryGroups error: ${e.message}');
+      debugPrint('[网易云] playlistCategoryGroups error: ${e.message}');
       return const {};
     }
   }
@@ -211,7 +206,7 @@ class NetEaseSource implements MusicSource {
   }) async {
     try {
       final lists = await _api.plazaPlaylists(cat: cat, limit: limit);
-      debugPrint('[NetEaseSource] 分类「$cat」${lists.length} 个歌单');
+      debugPrint('[网易云] 分类「$cat」${lists.length} 个歌单');
       return [
         for (final p in lists)
           SourcePlaylist(
@@ -223,7 +218,7 @@ class NetEaseSource implements MusicSource {
       ];
     } on NetEaseApiException catch (e) {
       lastError = '分类歌单读取失败：${e.message}';
-      debugPrint('[NetEaseSource] playlistsByCategory error: ${e.message}');
+      debugPrint('[网易云] playlistsByCategory error: ${e.message}');
       return const [];
     }
   }
@@ -244,13 +239,13 @@ class NetEaseSource implements MusicSource {
           if (seen.add(p.id)) p,
       ];
       debugPrint(
-        '[NetEaseSource] 歌单广场 ${merged.length} 个'
+        '[网易云] 歌单广场 ${merged.length} 个'
         '（精品 ${hq.length} + 热门 ${hot.length}）',
       );
       _plazaCache = merged;
       return merged;
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEaseSource] plazaPlaylists error: ${e.message}');
+      debugPrint('[网易云] plazaPlaylists error: ${e.message}');
       return const [];
     }
   }
@@ -271,7 +266,7 @@ class NetEaseSource implements MusicSource {
         return SourceHero(song: queue.first, queue: queue, label: '私人 FM');
       }
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEaseSource] personalFm error: ${e.message}');
+      debugPrint('[网易云] personalFm error: ${e.message}');
     }
     try {
       final daily = await _api.dailyRecommend();
@@ -279,7 +274,7 @@ class NetEaseSource implements MusicSource {
       final queue = _toEntities(daily);
       return SourceHero(song: queue.first, queue: queue, label: '每日推荐');
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEaseSource] dailyRecommend error: ${e.message}');
+      debugPrint('[网易云] dailyRecommend error: ${e.message}');
       return null;
     }
   }
@@ -301,8 +296,7 @@ class NetEaseSource implements MusicSource {
           final playlistId = await _ensureLikedPlaylist();
           if (playlistId == null) return const [];
           final songs = await _api.playlistTracks(playlistId);
-          debugPrint('[NetEaseSource] favorites tracks=${songs.length}');
-          return _toEntities(songs);
+                return _toEntities(songs);
         case HomeFeed.recentPlayed:
           final uid = await _ensureUid();
           if (uid == null) return const [];
@@ -310,11 +304,10 @@ class NetEaseSource implements MusicSource {
           // 有些账号把「听歌排行」设成了隐私，全部历史会返回空；
           // 退一步取一周榜，那份通常还在。
           if (songs.isEmpty) {
-            debugPrint('[NetEaseSource] allData 为空，改取一周榜');
+            debugPrint('[网易云] allData 为空，改取一周榜');
             songs = await _api.playRecord(uid, weekly: true);
           }
-          debugPrint('[NetEaseSource] playRecord tracks=${songs.length}');
-          if (songs.isEmpty) {
+                if (songs.isEmpty) {
             lastError = '播放记录为空（账号可能设置了隐私）';
           }
           return _toEntities(songs);
@@ -324,7 +317,7 @@ class NetEaseSource implements MusicSource {
     } on NetEaseApiException catch (e) {
       lastError = '${_feedName(kind)}读取失败：${e.message}';
       debugPrint(
-        '[NetEaseSource] feed $kind error: ${e.message} code=${e.code}',
+        '[网易云] feed $kind error: ${e.message} code=${e.code}',
       );
       return const [];
     }
@@ -350,7 +343,7 @@ class NetEaseSource implements MusicSource {
           ),
       ];
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEaseSource] toplists error: ${e.message}');
+      debugPrint('[网易云] toplists error: ${e.message}');
       return const [];
     }
   }
@@ -384,12 +377,12 @@ class NetEaseSource implements MusicSource {
       // 已经攒到一些就先用着，别因为后面某轮失败把前面的也扔了。
       if (songs.isEmpty) {
         lastError = '私人 FM 读取失败：${e.message}';
-        debugPrint('[NetEaseSource] personalFm error: ${e.message}');
+        debugPrint('[网易云] personalFm error: ${e.message}');
         return const [];
       }
-      debugPrint('[NetEaseSource] personalFm 中途失败，已攒 ${songs.length} 首');
+      debugPrint('[网易云] personalFm 中途失败，已攒 ${songs.length} 首');
     }
-    debugPrint('[NetEaseSource] 私人FM ${songs.length} 首');
+    debugPrint('[网易云] 私人FM ${songs.length} 首');
     return _toEntities(songs);
   }
 
@@ -426,13 +419,13 @@ class NetEaseSource implements MusicSource {
         ...songs,
       ]);
       debugPrint(
-        '[NetEaseSource] heartbeat seed=${seed.name} '
+        '[网易云] heartbeat seed=${seed.name} '
         'id=${seed.id} got=${queue.length}',
       );
       return queue;
     } on NetEaseApiException catch (e) {
       lastError = '心动模式读取失败：${e.message}';
-      debugPrint('[NetEaseSource] heartbeatMode error: ${e.message}');
+      debugPrint('[网易云] heartbeatMode error: ${e.message}');
       return const [];
     }
   }
@@ -444,7 +437,7 @@ class NetEaseSource implements MusicSource {
       return _toEntities(await _api.dailyRecommend());
     } on NetEaseApiException catch (e) {
       lastError = '每日推荐读取失败：${e.message}';
-      debugPrint('[NetEaseSource] dailyRecommend error: ${e.message}');
+      debugPrint('[网易云] dailyRecommend error: ${e.message}');
       return const [];
     }
   }
@@ -458,7 +451,7 @@ class NetEaseSource implements MusicSource {
     try {
       return _toEntities(await _api.searchSongs(keyword, limit: limit));
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEaseSource] search error: ${e.message}');
+      debugPrint('[网易云] search error: ${e.message}');
       return const [];
     }
   }
@@ -489,7 +482,7 @@ class NetEaseSource implements MusicSource {
           )
           .toList();
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEaseSource] playlists error: ${e.message}');
+      debugPrint('[网易云] playlists error: ${e.message}');
       return const [];
     }
   }
@@ -512,7 +505,7 @@ class NetEaseSource implements MusicSource {
     try {
       return _toEntities(await _api.playlistTracks(numeric));
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEaseSource] playlistSongs error: ${e.message}');
+      debugPrint('[网易云] playlistSongs error: ${e.message}');
       return const [];
     }
   }

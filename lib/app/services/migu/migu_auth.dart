@@ -134,6 +134,12 @@ class MiguAuth {
     } catch (_) {}
   }
 
+  /// 服务端明确回了「登录已失效」(290001)：清掉本地凭证并把状态置为未登录。
+  ///
+  /// 以前只记日志、isLoggedIn 仍是 true（「账号」页还显示退出登录），
+  /// 两边对不上；现在失效后各页面同步变成需要重新登录。
+  Future<void> markSessionExpired() => logout();
+
   // ---------------------------------------------------------------------
   // 扫码
   // ---------------------------------------------------------------------
@@ -151,7 +157,7 @@ class MiguAuth {
       final json = _decode(res.data);
       final result = json is Map ? json['result'] : null;
       if (result is! Map) {
-        debugPrint('[MiguAuth] 建码失败：${res.data}');
+        debugPrint('[咪咕登录] 建码失败：${res.data}');
         return null;
       }
       final sid = (result['qrc_sessionid'] ?? '').toString();
@@ -160,7 +166,7 @@ class MiguAuth {
       _sessionId = sid;
       return _decodeDataUri(qrcUrl);
     } on DioException catch (e) {
-      debugPrint('[MiguAuth] 取二维码失败：${e.message}');
+      debugPrint('[咪咕登录] 取二维码失败：${e.message}');
       return null;
     }
   }
@@ -199,7 +205,7 @@ class MiguAuth {
         return _onSuccess(json is Map ? json : const {});
       default:
         // 未知状态：打日志便于按真机返回收口，先当等待。
-        debugPrint('[MiguAuth] 轮询未知 status=$status body=${res.data}');
+        debugPrint('[咪咕登录] 轮询未知 status=$status body=${res.data}');
         return const MiguScanResult(MiguScanState.waiting);
     }
   }
@@ -212,7 +218,7 @@ class MiguAuth {
     final result = json['result'];
     // 只记字段名：原始返回里有 token，日志会被贴出去。
     debugPrint(
-      '[MiguAuth] 登录成功，返回字段：${result is Map ? result.keys.toList() : '无'}',
+      '[咪咕登录] 登录成功，返回字段：${result is Map ? result.keys.toList() : '无'}',
     );
     if (result is Map) {
       final nick = (result['nickName'] ?? result['nickname'] ?? '').toString();
@@ -256,10 +262,10 @@ class MiguAuth {
       );
       _absorbCookies(res);
       if (pacmToken.isEmpty) {
-        debugPrint('[MiguAuth] 换 pacmtoken 失败：${res.data}');
+        debugPrint('[咪咕登录] 换 pacmtoken 失败：${res.data}');
       }
     } on DioException catch (e) {
-      debugPrint('[MiguAuth] 换 pacmtoken 失败：${e.message}');
+      debugPrint('[咪咕登录] 换 pacmtoken 失败：${e.message}');
     }
   }
 

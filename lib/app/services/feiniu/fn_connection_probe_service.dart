@@ -292,7 +292,7 @@ class FnConnectionProbeService {
 
     try {
       if (kDebugMode) {
-        debugPrint('[FnProbe] Trying cached connection: $cachedUrl');
+        debugPrint('[飞牛探测] Trying cached connection: $cachedUrl');
       }
 
       // Step 1: 获取参数并构建按优先级排序的候选列表
@@ -332,7 +332,7 @@ class FnConnectionProbeService {
               if (upgrade.best != null) {
                 if (kDebugMode) {
                   debugPrint(
-                    '[FnProbe] ✓ Upgraded (priority ${upgrade.bestIndex! + 1}): '
+                    '[飞牛探测] ✓ Upgraded (priority ${upgrade.bestIndex! + 1}): '
                     '${upgrade.best!.description}',
                   );
                 }
@@ -346,7 +346,7 @@ class FnConnectionProbeService {
 
             // 无更高优先级可达，保持缓存连接
             if (kDebugMode) {
-              debugPrint('[FnProbe] Cached connection still valid: $cachedUrl');
+              debugPrint('[飞牛探测] Cached connection still valid: $cachedUrl');
             }
             return ConnectionProbeResult(
               serverUrl: cachedUrl,
@@ -369,7 +369,7 @@ class FnConnectionProbeService {
 
       if (kDebugMode) {
         debugPrint(
-          '[FnProbe] Full probe succeeded: ${result.serverUrl} (${result.probeMethod})',
+          '[飞牛探测] Full probe succeeded: ${result.serverUrl} (${result.probeMethod})',
         );
       }
       return result;
@@ -478,7 +478,7 @@ class FnConnectionProbeService {
         );
         if (kDebugMode) {
           debugPrint(
-            '[FnProbe] $url upgraded to HTTPS ($base) in '
+            '[飞牛探测] $url upgraded to HTTPS ($base) in '
             '${DateTime.now().difference(start).inMilliseconds}ms',
           );
         }
@@ -491,7 +491,7 @@ class FnConnectionProbeService {
       }
       if (kDebugMode) {
         debugPrint(
-          '[FnProbe] Probe effective FAILED $url in '
+          '[飞牛探测] Probe effective FAILED $url in '
           '${DateTime.now().difference(start).inMilliseconds}ms: '
           '${_dioErrorMessage(e)}',
         );
@@ -516,7 +516,7 @@ class FnConnectionProbeService {
       final effective = await probeEffectiveUrl(base, isRelay: false);
       if (effective == null || effective == base) return;
       await FeiNiuApiClient.instance.setBaseUrl(effective);
-      debugPrint('[FnProbe] Direct-IP HTTP connection upgraded to $effective');
+      debugPrint('[飞牛探测] Direct-IP HTTP connection upgraded to $effective');
     } catch (_) {
       // 升级失败静默：连接仍走原地址（重定向/错误由既有逻辑兜底）
     }
@@ -559,7 +559,7 @@ class FnConnectionProbeService {
         if (kDebugMode) {
           final redirectTarget = fnHttpToHttpsRedirectTarget(response);
           debugPrint(
-            '[FnProbe] Cached check REJECTED $url in '
+            '[飞牛探测] Cached check REJECTED $url in '
             '${DateTime.now().difference(start).inMilliseconds}ms '
             '(status ${response.statusCode}): '
             '${redirectTarget != null ? '强制跳转 HTTPS ($redirectTarget)' : 'token 未被该地址接受'}',
@@ -574,7 +574,7 @@ class FnConnectionProbeService {
       }
       if (kDebugMode) {
         debugPrint(
-          '[FnProbe] Cached check FAILED $url in '
+          '[飞牛探测] Cached check FAILED $url in '
           '${DateTime.now().difference(start).inMilliseconds}ms: '
           '${_dioErrorMessage(e)}',
         );
@@ -829,7 +829,7 @@ class FnConnectionProbeService {
     if (best != null) {
       if (kDebugMode) {
         debugPrint(
-          '[FnProbe] ✓ Success (priority ${probeResult.bestIndex! + 1}): '
+          '[飞牛探测] ✓ Success (priority ${probeResult.bestIndex! + 1}): '
           '${best.description}',
         );
       }
@@ -908,7 +908,7 @@ class FnConnectionProbeService {
         final redirectTarget = fnHttpToHttpsRedirectTarget(response);
         if (kDebugMode) {
           debugPrint(
-            '[FnProbe] Probe REJECTED ${candidate.description} in '
+            '[飞牛探测] Probe REJECTED ${candidate.description} in '
             '${DateTime.now().difference(start).inMilliseconds}ms '
             '(status ${response.statusCode}): '
             '${redirectTarget != null ? '强制跳转 HTTPS ($redirectTarget)' : 'token 未被该地址接受'}',
@@ -941,7 +941,7 @@ class FnConnectionProbeService {
       }
       if (kDebugMode) {
         debugPrint(
-          '[FnProbe] Probe FAILED ${candidate.description} in '
+          '[飞牛探测] Probe FAILED ${candidate.description} in '
           '${DateTime.now().difference(start).inMilliseconds}ms: '
           '${_dioErrorMessage(e)}',
         );

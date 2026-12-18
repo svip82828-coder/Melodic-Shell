@@ -134,7 +134,7 @@ class LxSourceManager {
           await _spawn(meta);
         }
       } catch (e) {
-        debugPrint('[LX] 载入脚本索引失败：$e');
+        debugPrint('[脚本] 载入脚本索引失败：$e');
       } finally {
         _loaded = true;
         _loadFuture = null;
@@ -183,9 +183,9 @@ class LxSourceManager {
       await _persist();
       await prefs.setString(_builtinSeedKey, _builtinIkunVersion);
       _bump();
-      debugPrint('[LX] 已内置脚本：$name');
+      debugPrint('[脚本] 已内置脚本：$name');
     } catch (e) {
-      debugPrint('[LX] 内置脚本载入失败：$e');
+      debugPrint('[脚本] 内置脚本载入失败：$e');
     }
   }
 
@@ -218,7 +218,7 @@ class LxSourceManager {
       _bump();
       return meta;
     } catch (e) {
-      debugPrint('[LX] 导入失败：$e');
+      debugPrint('[脚本] 导入失败：$e');
       return null;
     }
   }
@@ -241,7 +241,7 @@ class LxSourceManager {
       if (resp.statusCode != 200) return null;
       return await resp.transform(utf8.decoder).join();
     } catch (e) {
-      debugPrint('[LX] 下载脚本失败：$e');
+      debugPrint('[脚本] 下载脚本失败：$e');
       return null;
     } finally {
       client?.close();
@@ -313,7 +313,7 @@ class LxSourceManager {
       // 直接让给内置链 —— 它是官方 ID 取址，通常比脚本快；载入在后台接着跑，
       // 下一首就能用上脚本。
       unawaited(ensureLoaded());
-      debugPrint('[LX] 脚本还在载入，$platform/$songId 这首先走内置链');
+      debugPrint('[脚本] 还在载入，这首（$platform/$songId）先走内置源');
       return null;
     }
     if (_runtimes.isEmpty) return null;
@@ -363,7 +363,7 @@ class LxSourceManager {
 
       final left = deadline.difference(DateTime.now());
       if (left < _minSlice) {
-        debugPrint('[LX] 这轮预算用完，剩下的脚本先不问，$platform/$songId 让给内置链');
+        debugPrint('[脚本] 这一轮时间用完，剩下的脚本先不问，$platform/$songId 先走内置源');
         break;
       }
       // 后台预取和正在点的歌共用一个 JS 引擎，预取占着引擎时切歌只能干等。
@@ -383,7 +383,7 @@ class LxSourceManager {
         if (r.timedOut) {
           // 预取超时只跳过这一首。连续超时熔断只算正在点的歌，
           // 免得后台 2 秒预算把正常的源停掉。
-          if (!background) _noteTimeout(tripKey, meta.name, platform);
+          if (!background) _noteTimeout(tripKey, _shortScriptName(meta), platform);
           _forgetHit(platform, meta.id);
           continue;
         }
@@ -392,7 +392,7 @@ class LxSourceManager {
         final url = r.url;
         if (url != null && url.isNotEmpty) {
           if (isPlaceholder(url, '$platform/$songId')) {
-            debugPrint('[LX] ${meta.name} 给的是占位音频（不是这首歌），丢弃：$platform/$songId');
+            debugPrint('[脚本] ${_shortScriptName(meta)} 给的是占位音频，丢弃');
             _forgetHit(platform, meta.id);
             continue;
           }
@@ -402,24 +402,26 @@ class LxSourceManager {
           // 「要一个能播的地址」：是音频就用；是 JSON 就从里面再解一层。
           final play = await playableUrl(url);
           if (play == null) {
-            debugPrint(
-              '[LX] ${meta.name} 给的链接播不了（错误页 / 包装地址解不出直链），丢弃：'
-              '$platform/$songId',
-            );
+            debugPrint('[脚本] ${_shortScriptName(meta)} 给的链接播不了，丢弃');
             _forgetHit(platform, meta.id);
             continue;
           }
           if (play != url) {
-            debugPrint('[LX] ${meta.name} 包装地址已解开');
+            debugPrint('[脚本] ${_shortScriptName(meta)} 包装地址已解开');
           }
-          debugPrint('[LX] ${meta.name} 命中 $platform/$songId');
+          // 预取（background）不逐首打，[取链] 汇总里已有结果。
+        if (!background) {
+          debugPrint(
+            '[脚本] ${_shortScriptName(meta)} 命中（${_lxPlatformZh(platform)}）',
+          );
+        }
           lastHit[platform] = meta.id; // 下次这个平台先问它
           return play;
         }
         // 秒回「没货」：它不该再占着这个平台的亲和位，让后面的脚本先上。
         _forgetHit(platform, meta.id);
       } catch (e) {
-        debugPrint('[LX] ${meta.name} 取址异常：$e');
+        debugPrint('[脚本] ${_shortScriptName(meta)} 出错：$e');
         _forgetHit(platform, meta.id);
       }
     }
@@ -466,14 +468,14 @@ class LxSourceManager {
             if (play != null) {
               if (!completer.isCompleted) {
                 lastHit[platform] = meta.id;
-                debugPrint('[LX] ${meta.name} 竞速命中 $platform/$songId');
+                debugPrint('[脚本] ${_shortScriptName(meta)} 竞速命中（${_lxPlatformZh(platform)}）');
                 completer.complete(play);
               }
               return;
             }
           }
         } catch (e) {
-          debugPrint('[LX] ${meta.name} 竞速取址异常：$e');
+          debugPrint('[脚本] ${_shortScriptName(meta)} 竞速出错：$e');
         }
         _forgetHit(platform, meta.id);
         finishOne();
@@ -663,11 +665,11 @@ class LxSourceManager {
     if (fails >= _tripAfter) {
       _trips[key] = (fails: fails, until: DateTime.now().add(_tripCooldown));
       debugPrint(
-        '[LX] $name 在 $platform 连续 $fails 次超时，先跳过 ${_tripCooldown.inMinutes} 分钟',
+        '[脚本] $name 在 ${_lxPlatformZh(platform)} 连续 $fails 次超时，先跳过 ${_tripCooldown.inMinutes} 分钟',
       );
     } else {
       _trips[key] = (fails: fails, until: null);
-      debugPrint('[LX] $name 在 $platform 超时（第 $fails 次）');
+      debugPrint('[脚本] $name 在 ${_lxPlatformZh(platform)} 超时（第 $fails 次）');
     }
   }
 
@@ -769,7 +771,7 @@ class LxSourceManager {
     final owner = _urlOwner[base];
     if (owner != null && owner != songKey) {
       _placeholders.add(base);
-      debugPrint('[LX] 同一个地址给了两首不同的歌（$owner / $songKey），记为占位音频');
+      debugPrint('[脚本] 同一个地址给了两首不同的歌，记为占位音频');
       return true;
     }
     if (_urlOwner.length > 3000) _urlOwner.clear();
@@ -929,7 +931,7 @@ class LxSourceManager {
         runtime.dispose();
       }
     } catch (e) {
-      debugPrint('[LX] 启动脚本 ${meta.id} 失败：$e');
+      debugPrint('[脚本] 启动 ${meta.id} 失败：$e');
     }
   }
 
@@ -949,7 +951,7 @@ class LxSourceManager {
         jsonEncode(_metas.map((m) => m.toJson()).toList()),
       );
     } catch (e) {
-      debugPrint('[LX] 保存索引失败：$e');
+      debugPrint('[脚本] 保存索引失败：$e');
     }
   }
 
@@ -1014,4 +1016,28 @@ class LxSourceManager {
     _trips.clear();
     lastHit.clear();
   }
+}
+
+/// 日志用的平台中文名。
+String _lxPlatformZh(String p) {
+  switch (p) {
+    case 'wy':
+      return '网易云';
+    case 'tx':
+      return 'QQ';
+    case 'kg':
+      return '酷狗';
+    case 'kw':
+      return '酷我';
+    case 'mg':
+      return '咪咕';
+    default:
+      return p;
+  }
+}
+
+/// 日志里的脚本短名：内置 ikun 叫「爱酷」，其余去掉名字里的 [xxx] 装饰。
+String _shortScriptName(LxSource meta) {
+  if (meta.id == LxSourceManager.builtinIkunId) return '爱酷';
+  return meta.name.replaceAll(RegExp(r'\[[^\]]*\]'), '').trim();
 }

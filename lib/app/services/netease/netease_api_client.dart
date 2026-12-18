@@ -348,7 +348,7 @@ class NetEaseApiClient {
             (json['data'] as Map?)?['unikey'] as String?;
         if (key != null && key.isNotEmpty) return key;
       } on NetEaseApiException catch (e) {
-        debugPrint('[NetEase] qrKey ${scheme.name} 失败：${e.message}');
+        debugPrint('[网易云] qrKey ${scheme.name} 失败：${e.message}');
       }
     }
     throw NetEaseApiException('获取二维码密钥失败');
@@ -368,7 +368,7 @@ class NetEaseApiClient {
         final code = json['code'];
         if (code is int && code != -1) return NetEaseQrStatus.fromCode(code);
       } on NetEaseApiException catch (e) {
-        debugPrint('[NetEase] qrCheck ${scheme.name} 失败：${e.message}');
+        debugPrint('[网易云] qrCheck ${scheme.name} 失败：${e.message}');
       }
     }
     return NetEaseQrStatus.unknown;
@@ -381,7 +381,7 @@ class NetEaseApiClient {
     // 网易云不认这个登录态了。Cookie 还在的话先刷一次 token 再试，这是
     // 官方客户端的做法（参考 kumone 的 refreshLogin）。刷不回来才算真失败。
     if (_cookies.containsKey('MUSIC_U')) {
-      debugPrint('[NetEase] account 无 profile，尝试刷新登录态');
+      debugPrint('[网易云] account 无 profile，尝试刷新登录态');
       await refreshLogin();
       user = await _accountOnce();
       if (user != null) return user;
@@ -393,7 +393,7 @@ class NetEaseApiClient {
     final json = await _request('/api/w/nuser/account/get', {}, _Scheme.weapi);
     final profile = json['profile'];
     if (profile is Map<String, dynamic>) return NetEaseUser.fromJson(profile);
-    debugPrint('[NetEase] account 返回里没有 profile：keys=${json.keys.toList()}');
+    debugPrint('[网易云] account 返回里没有 profile：keys=${json.keys.toList()}');
     return null;
   }
 
@@ -435,8 +435,6 @@ class NetEaseApiClient {
     // 加过 weapi 兜底；实测 eapi 是好的（48/54 有地址），取不到的那几首在
     // weapi 上同样是 0，纯属下架。兜底已去掉，免得每次多打一轮请求。
     final result = await _songUrlsVia(_Scheme.eapi, ids, level);
-    final resolved = result.values.where((e) => e.url != null).length;
-    debugPrint('[NetEase] songUrls: $resolved/${ids.length} 有地址');
     return result;
   }
 
@@ -453,7 +451,7 @@ class NetEaseApiClient {
         'encodeType': 'flac',
       }, scheme);
     } on NetEaseApiException catch (e) {
-      debugPrint('[NetEase] songUrls ${scheme.name} 失败：${e.message}');
+      debugPrint('[网易云] songUrls ${scheme.name} 失败：${e.message}');
       return {};
     }
 
@@ -763,7 +761,7 @@ class NetEaseApiClient {
         );
         if (json['code'] == 200) return true;
       } on NetEaseApiException catch (e) {
-        debugPrint('[NetEase] like 尝试失败：${e.message}');
+        debugPrint('[网易云] like 尝试失败：${e.message}');
       }
     }
     return false;

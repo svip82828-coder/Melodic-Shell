@@ -65,7 +65,7 @@ class _KugouLoginPageState extends State<KugouLoginPage> {
         _expired = true;
         _hint = '获取二维码失败，点一下重试';
       });
-      debugPrint('[KugouLogin] 取码失败：$e');
+      debugPrint('[酷狗登录] 取码失败：$e');
       return;
     }
     if (!mounted || session != _session) return;
@@ -94,7 +94,7 @@ class _KugouLoginPageState extends State<KugouLoginPage> {
       result = await _api.pollQr(key);
     } catch (e) {
       // 网络抖动就等下一轮，不要因为一次失败把码作废。
-      debugPrint('[KugouLogin] 轮询失败：$e');
+      debugPrint('[酷狗登录] 轮询失败：$e');
       return;
     } finally {
       _polling = false;

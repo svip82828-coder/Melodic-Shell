@@ -82,7 +82,7 @@ class _SourcePlaylistsPageState extends State<SourcePlaylistsPage> {
       if (!mounted || groups.isEmpty) return;
       setState(() => _categories = groups);
     } catch (e) {
-      debugPrint('[SourcePlaylistsPage] 取分类失败：$e');
+      debugPrint('[歌单] 取分类失败：$e');
     }
   }
 
@@ -111,7 +111,7 @@ class _SourcePlaylistsPageState extends State<SourcePlaylistsPage> {
         _loading = false;
       });
     } catch (e, st) {
-      debugPrint('[SourcePlaylistsPage] 加载失败：$e\n$st');
+      debugPrint('[歌单] 加载失败：$e\n$st');
       if (!mounted) return;
       setState(() => _loading = false);
     }
@@ -130,7 +130,7 @@ class _SourcePlaylistsPageState extends State<SourcePlaylistsPage> {
       try {
         await hook();
       } catch (e) {
-        debugPrint('[SourcePlaylistsPage] 刷新前清缓存失败（继续加载）：$e');
+        debugPrint('[歌单] 刷新前清缓存失败（继续加载）：$e');
       }
       if (!mounted) return;
     }

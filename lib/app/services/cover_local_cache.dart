@@ -196,7 +196,7 @@ class CoverLocalCache {
   }
 
   static void _debugLog(String message) {
-    debugPrint('[CoverLocalCache] $message');
+    debugPrint('[封面缓存] $message');
   }
 
   static Future<String> _resolveApplicationId() {

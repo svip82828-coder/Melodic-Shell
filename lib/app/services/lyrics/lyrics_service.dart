@@ -336,7 +336,7 @@ class LyricsService {
             .where((line) => (line.translation ?? '').trim().isNotEmpty)
             .length;
         debugPrint(
-          '[Lyrics] parsed ${model.lines.length} lines, '
+          '[歌词] parsed ${model.lines.length} lines, '
           '$translationCount translations for ${song.title}',
         );
       }
@@ -396,12 +396,12 @@ class LyricsService {
         try {
           await LyricCompanionService.instance.saveLyrics(song.id, lyrics);
         } catch (e) {
-          debugPrint('[Lyrics] ${song.title} 自动搜索歌词写入 NAS 失败: $e');
+          debugPrint('[歌词] ${song.title} 自动搜索歌词写入 NAS 失败: $e');
         }
       }
       return lyrics;
     } catch (e) {
-      debugPrint('[Lyrics] ${song.title} 自动搜索歌词失败: $e');
+      debugPrint('[歌词] ${song.title} 自动搜索歌词失败: $e');
       return null;
     }
   }

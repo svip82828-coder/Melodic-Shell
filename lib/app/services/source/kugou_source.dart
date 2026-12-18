@@ -152,7 +152,7 @@ class KugouSource implements MusicSource {
       }
       final ordered = _plazaOrdered ?? const <KugouPlaylist>[];
       if (ordered.isEmpty) {
-        debugPrint('[KugouSource] 歌单广场解析为空');
+        debugPrint('[酷狗] 歌单广场解析为空');
       }
       return _slicePlaza(ordered, limit);
     } finally {
@@ -194,10 +194,10 @@ class KugouSource implements MusicSource {
       );
       _publishPlaza(loaded.items, complete: loaded.complete);
       if (loaded.items.isEmpty) {
-        debugPrint('[KugouSource] 歌单广场解析为空');
+        debugPrint('[酷狗] 歌单广场解析为空');
       }
     } on KugouApiException catch (e) {
-      debugPrint('[KugouSource] plazaPlaylists error: ${e.message}');
+      debugPrint('[酷狗] plazaPlaylists error: ${e.message}');
     } finally {
       _plazaInflight = null;
     }
@@ -234,7 +234,7 @@ class KugouSource implements MusicSource {
       _playlistTagIds = ids;
       return out;
     } on KugouApiException catch (e) {
-      debugPrint('[KugouSource] playlistCategoryGroups error: ${e.message}');
+      debugPrint('[酷狗] playlistCategoryGroups error: ${e.message}');
       return const {};
     }
   }
@@ -256,7 +256,7 @@ class KugouSource implements MusicSource {
           ),
       ];
     } on KugouApiException catch (e) {
-      debugPrint('[KugouSource] playlistsByCategory error: ${e.message}');
+      debugPrint('[酷狗] playlistsByCategory error: ${e.message}');
       return const [];
     }
   }
@@ -278,7 +278,7 @@ class KugouSource implements MusicSource {
       ];
     } on KugouApiException catch (e) {
       lastError = '新碟读取失败：${e.message}';
-      debugPrint('[KugouSource] albums error: ${e.message}');
+      debugPrint('[酷狗] albums error: ${e.message}');
       return const [];
     }
   }
@@ -371,7 +371,7 @@ class KugouSource implements MusicSource {
         if (index.isNotEmpty) _artistIndexCache = index;
       } on KugouApiException catch (e) {
         lastError = '歌手索引读取失败：${e.message}';
-        debugPrint('[KugouSource] singerIndex error: ${e.message}');
+        debugPrint('[酷狗] singerIndex error: ${e.message}');
         return const [];
       }
     }
@@ -409,7 +409,7 @@ class KugouSource implements MusicSource {
       return mapped;
     } on KugouApiException catch (e) {
       lastError = '歌手读取失败：${e.message}';
-      debugPrint('[KugouSource] artists error: ${e.message}');
+      debugPrint('[酷狗] artists error: ${e.message}');
       return const [];
     }
   }
@@ -422,7 +422,7 @@ class KugouSource implements MusicSource {
       return [for (final s in songs) KugouPlaybackService.toSongEntity(s)];
     } on KugouApiException catch (e) {
       lastError = '每日推荐读取失败：${e.message}';
-      debugPrint('[KugouSource] dailyRecommend error: ${e.message}');
+      debugPrint('[酷狗] dailyRecommend error: ${e.message}');
       return const [];
     }
   }
@@ -445,12 +445,12 @@ class KugouSource implements MusicSource {
         if (songs.isNotEmpty) {
           return [for (final s in songs) KugouPlaybackService.toSongEntity(s)];
         }
-        debugPrint('[KugouSource] 私人漫游无结果，退榜单混合');
+        debugPrint('[酷狗] 私人漫游无结果，退榜单混合');
       } on KugouApiException catch (e) {
-        debugPrint('[KugouSource] personalRadio error: ${e.message}，退榜单混合');
+        debugPrint('[酷狗] personalRadio error: ${e.message}，退榜单混合');
       }
     } else {
-      debugPrint('[KugouSource] 未登录，私人漫游直接退榜单混合');
+      debugPrint('[酷狗] 未登录，私人漫游直接退榜单混合');
     }
     return _recommendedSongs();
   }
@@ -490,7 +490,7 @@ class KugouSource implements MusicSource {
     ];
     // 只缓存非空：空结果多半是时序/瞬时失败，缓存住会「登录了收藏还是空」。
     if (entities.isNotEmpty) _favoriteCache = entities;
-    debugPrint('[KugouSource] 收藏 ${entities.length} 首（${liked.name}）');
+    debugPrint('[酷狗] 收藏 ${entities.length} 首（${liked.name}）');
     return entities;
   }
 
@@ -511,7 +511,7 @@ class KugouSource implements MusicSource {
       for (final s in songs) KugouPlaybackService.toSongEntity(s),
     ];
     if (entities.isNotEmpty) _songCache = entities;
-    debugPrint('[KugouSource] 推荐歌曲 ${entities.length} 首');
+    debugPrint('[酷狗] 推荐歌曲 ${entities.length} 首');
     return entities;
   }
 
@@ -528,7 +528,7 @@ class KugouSource implements MusicSource {
       return SourceHero(song: shuffled.first, queue: shuffled, label: '热门推荐');
     } on KugouApiException catch (e) {
       lastError = '推荐读取失败：${e.message}';
-      debugPrint('[KugouSource] hero error: ${e.message}');
+      debugPrint('[酷狗] hero error: ${e.message}');
       return null;
     }
   }
@@ -558,7 +558,7 @@ class KugouSource implements MusicSource {
       }
     } on KugouApiException catch (e) {
       lastError = '读取失败：${e.message}';
-      debugPrint('[KugouSource] feed $kind error: ${e.message}');
+      debugPrint('[酷狗] feed $kind error: ${e.message}');
       return const [];
     }
   }
@@ -574,7 +574,7 @@ class KugouSource implements MusicSource {
       return [for (final s in songs) KugouPlaybackService.toSongEntity(s)];
     } on KugouApiException catch (e) {
       lastError = '搜索失败：${e.message}';
-      debugPrint('[KugouSource] search error: ${e.message}');
+      debugPrint('[酷狗] search error: ${e.message}');
       return const [];
     }
   }
@@ -646,7 +646,7 @@ class KugouSource implements MusicSource {
       );
       return _composePlaylists(cloud, plaza, limit);
     } on KugouApiException catch (e) {
-      debugPrint('[KugouSource] playlists error: ${e.message}');
+      debugPrint('[酷狗] playlists error: ${e.message}');
       return const [];
     }
   }
@@ -676,7 +676,7 @@ class KugouSource implements MusicSource {
       onUpdate(songs);
       return songs;
     } on KugouApiException catch (e) {
-      debugPrint('[KugouSource] playlistSongs error: ${e.message}');
+      debugPrint('[酷狗] playlistSongs error: ${e.message}');
       return const [];
     }
   }
