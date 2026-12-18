@@ -52,8 +52,6 @@ jobs:
             pubspec.yaml
 
   build-android:
-    # 本轮只出 iOS；要出 APK 时删掉下面这行 if: false
-    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
