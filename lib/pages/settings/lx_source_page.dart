@@ -281,7 +281,7 @@ class _LxSourcePageState extends State<LxSourcePage> {
     final scheme = Theme.of(context).colorScheme;
     final sources = _mgr
         .list()
-        .where((s) => s.id != LxSourceManager.builtinIkunId)
+        .where((s) => !LxSourceManager.isBuiltinId(s.id))
         .toList();
     return AppPageScaffold(
       appBar: AppTopBar(

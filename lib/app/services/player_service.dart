@@ -27,6 +27,7 @@ import 'kugou/kugou_playback_service.dart';
 import 'kuwo/kuwo_playback_service.dart';
 import 'migu/migu_playback_service.dart';
 import 'qq/qq_playback_service.dart';
+import 'unblock/unblock_source.dart';
 import 'player/just_audio_engine.dart';
 import 'player/media_kit_engine.dart';
 import 'player/playback_router.dart';
@@ -236,18 +237,20 @@ class PlayerService with WidgetsBindingObserver {
   /// 切到随机之前的队列顺序。退出随机时按它把「当前这首后面」的歌排回去。
   List<String>? _orderBeforeShuffle;
 
-  /// 随机模式下「这一轮已经播过」的歌 id。
-  ///
-  /// 随机播放的实现是「播完当前这首，从队列里随机挑一首还没播过的」，
-  /// 不是把队列打乱后顺序播。用这个集合保证一轮内不重复；一轮播完再清空重来。
-  final Set<String> _shufflePlayed = {};
-
   /// 逻辑队列被打乱或还原后，引擎里装的还是旧顺序。为真时下一首才能
   /// 直接 seekToNext；为假时必须按逻辑索引重新加载，否则还是顺序播放。
   bool _engineOrderMatchesQueue = true;
 
   /// 摘掉引擎里「当前这首之后」的条目时，忽略它广播的过渡索引。
   bool _suppressEngineIndex = false;
+
+  /// 当前播放的这首在线歌，地址是在哪个音质档位下解析的。
+  /// 「换档位下一曲生效」后，详情里的「音频规格」要显示正在播的这条流的规格，
+  /// 不能拿新选的档位去探。加载 run 解析地址时记下当时的档位。
+  String? _playingQualityId;
+
+  /// 见 [_playingQualityId]。
+  String? get playingQualityId => _playingQualityId;
 
   /// 切换到随机模式但当前队列还不是漫游队列（roamId 为空）时置 true，
   /// 表示当前歌曲播完/切到队尾后应启动漫游（roam-start 拉新链），
@@ -609,11 +612,9 @@ class PlayerService with WidgetsBindingObserver {
       if (!_engineOrderMatchesQueue && logicalIdx != currentIndex.value) {
         final curLocal = currentIndex.value - _activeRunStart;
         if (idx == curLocal + 1) {
+          // 引擎按旧顺序自动前进：拉回逻辑队列里的下一首（顺序走）。
           final want = currentIndex.value + 1;
-          // 随机模式：下一首由 _advanceShuffleRandom 决定，不能按 run 内顺序 +1。
-          if (playbackMode.value != PlaybackMode.shuffle &&
-              want >= 0 &&
-              want < queue.value.length) {
+          if (want >= 0 && want < queue.value.length) {
             unawaited(_activateLogicalIndex(want));
           }
         }
@@ -687,14 +688,10 @@ class PlayerService with WidgetsBindingObserver {
     final list = queue.value;
     final idx = currentIndex.value;
     if (idx < 0 || list.isEmpty) return;
-    // 随机：播完当前这首，从队列里随机挑一首还没播过的接着放。
-    if (playbackMode.value == PlaybackMode.shuffle) {
-      await _advanceShuffleRandom(resumePlayback: true);
-      return;
-    }
     if (idx >= list.length - 1) {
-      // 逻辑队尾：loop 回卷到逻辑队首（可能跨引擎）。
-      if (playbackMode.value == PlaybackMode.loop) {
+      // 逻辑队尾：列表循环 / 随机都回卷到队首（可能跨引擎）。
+      if (playbackMode.value == PlaybackMode.loop ||
+          playbackMode.value == PlaybackMode.shuffle) {
         await _activateLogicalIndex(0);
         try {
           await _activeEngine.play();
@@ -705,68 +702,24 @@ class PlayerService with WidgetsBindingObserver {
     await _advanceToLogicalIndex(idx + 1, resumePlayback: true);
   }
 
-  /// 随机播放：从队列里挑一首「这一轮还没播过」的歌播。
-  ///
-  /// 和「打乱队列后顺序播」不同——用户要的是每首播完随机跳一首。队列保持
-  /// 原顺序（列表页看到的就是原始歌单），只是播放顺序随机。
-  /// 一轮播完（所有歌都播过）再清空重来，避免立刻重复当前这首。
-  Future<void> _advanceShuffleRandom({bool? resumePlayback}) async {
-    final list = queue.value;
-    if (list.isEmpty) return;
-    final curId = currentSong.value?.id;
-    if (curId != null) _shufflePlayed.add(curId);
-    final candidates = _unplayedShuffleIndices(list);
-    if (candidates.isEmpty) {
-      // 一轮播完：先试着补链（漫游/Extender 追加新歌），再挑。
-      await _autoExtendQueue();
-      final after = queue.value;
-      final fresh = _unplayedShuffleIndices(after);
-      if (fresh.isNotEmpty) {
-        candidates.addAll(fresh);
-      } else {
-        // 没有新歌可补：清空本轮记录重来（排除当前这首，避免立刻重复）。
-        _shufflePlayed.clear();
-        if (curId != null) _shufflePlayed.add(curId);
-        for (var i = 0; i < after.length; i++) {
-          if (after[i].id != curId) candidates.add(i);
-        }
-        if (candidates.isEmpty) return;
-      }
-    }
-    final pick = candidates[Random().nextInt(candidates.length)];
-    _debugLog(
-      'shuffleRandom 播完${currentSong.value?.title ?? ''} → 随机选 '
-      '${list.length <= pick ? '?' : list[pick].title}（$pick），'
-      '本轮已播 ${_shufflePlayed.length}/${list.length}',
-    );
-    final shouldResume = resumePlayback ?? isPlaying.value;
-    await _activateLogicalIndex(pick);
-    if (shouldResume) {
-      try {
-        await _startPlayback();
-      } catch (_) {}
-    }
-  }
-
-  List<int> _unplayedShuffleIndices(List<SongEntity> list) => [
-    for (var i = 0; i < list.length; i++)
-      if (!_shufflePlayed.contains(list[i].id)) i,
-  ];
-
-  /// 进入随机模式时把正在播的多首 run 收成单首，保证曲末触发 completed。
-  Future<void> _shrinkActiveRunForShuffle() async {
-    if (playbackMode.value != PlaybackMode.shuffle) return;
-    if (isCasting.value) return;
-    final idx = currentIndex.value;
-    if (idx < 0 || queue.value.isEmpty) return;
-    if (_activeEngine.sequenceLength <= 1) return;
-    final wasPlaying = isPlaying.value;
-    try {
-      await _activateLogicalIndex(idx);
-      if (wasPlaying) await _startPlayback();
-    } catch (e) {
-      if (kDebugMode) debugPrint('shrinkActiveRunForShuffle: $e');
-    }
+  /// 进入随机：把队列原地打乱一次（当前这首挪到它的新位置），引擎里仍播
+  /// 当前这首。之后「下一首 / 上一首 / 播完自动」都按打乱后的顺序顺序走；
+  /// 退出随机再按 [_orderBeforeShuffle] 还原。
+  Future<void> _shuffleQueueInPlace() async {
+    final songs = List<SongEntity>.from(queue.value);
+    if (songs.length < 2) return;
+    final currentId = currentSong.value?.id;
+    _orderBeforeShuffle = [for (final s in songs) s.id];
+    final shuffled = [...songs]..shuffle(Random());
+    queue.value = shuffled;
+    _reorderKindsTo(songs, shuffled);
+    final found = currentId == null
+        ? -1
+        : shuffled.indexWhere((s) => s.id == currentId);
+    if (found >= 0) currentIndex.value = found;
+    _engineOrderMatchesQueue = false;
+    // 引擎里只剩当前这首，避免它按旧顺序自动前进到「旧下一首」。
+    await _dropEngineItemsAfterCurrent();
   }
 
   /// 前进到逻辑索引 [logicalIndex]：同 run 内无缝 next；跨 run 切换引擎。
@@ -887,9 +840,8 @@ class PlayerService with WidgetsBindingObserver {
     final k = kinds ?? _engineKinds;
     final tc = transcodeFlags ?? _engineTranscodeFlags;
     final kind = k[logicalIndex];
-    // 随机模式：每首单独成 run。media_kit 只有物理列表最后一首才上报
-    // completed；多首 run 里中间曲结束后我们又会挡住 index+1，第二首就会
-    // 卡在当前曲上。单首 run 则每次播完都能走 _advanceShuffleRandom。
+    // 随机模式：每首单独成 run，保证曲末触发 completed，逻辑层再顺序 +1
+    // 到下一首（打乱后的顺序）。
     if (playbackMode.value == PlaybackMode.shuffle) {
       return (
         start: logicalIndex,
@@ -1072,6 +1024,8 @@ class PlayerService with WidgetsBindingObserver {
     // 都查缓存/可能解析格式，恢复流程被拉得很慢，UI 一直转圈。并发后
     // 197 首歌的解析从「串行数秒」降到「并行一次网络往返」。当前激活歌曲
     // 仍标记 waitForLocal，其余歌曲不阻塞首播。
+    // 记下这次解析用的档位：详情「音频规格」按它探当前正在播的这条流。
+    _playingQualityId = UnblockSourceService.instance.effectiveQuality;
     final runItems = await Future.wait(
       List.generate(bounds.end - bounds.start + 1, (offset) {
         final i = bounds.start + offset;
@@ -1180,14 +1134,20 @@ class PlayerService with WidgetsBindingObserver {
   /// 说明：**不使用服务器转码 HLS**。mpv 附带的 FFmpeg 音频库（
   /// `media_kit_libs_audio`）没有编入 HLS demuxer，转码的 fMP4 HLS
   /// （`init.mp4` + `.m4s`）播不了（`Failed to recognize file format`）。
-  /// 在线歌（网易 / QQ / 酷狗 / 酷我 / 咪咕）当前的播放地址，给「音频规格」探测用。
-  /// 各家都有地址缓存，正在播的歌再问一次不会发请求。不是在线歌返回 null。
-  Future<String?> onlineStreamUrlFor(SongEntity song) async {
+  /// 在线歌（网易 / QQ / 酷狗 / 酷我 / 咪咕）某个音质档位当前的播放地址，给
+  /// 详情页「音频规格」探测用。传 null 用当前生效档位。不是在线歌返回 null。
+  Future<String?> onlineStreamUrlFor(
+    SongEntity song, {
+    String? quality,
+  }) async {
     if (song.isNetease) {
       final id = song.neteaseId;
       return id == null
           ? null
-          : NetEasePlaybackService.instance.resolveStreamUrl(id);
+          : NetEasePlaybackService.instance.resolveStreamUrl(
+              id,
+              quality: quality,
+            );
     }
     if (song.isQQ) {
       final mid = song.qqMid;
@@ -1196,25 +1156,36 @@ class PlayerService with WidgetsBindingObserver {
           : QQPlaybackService.instance.resolveStreamUrl(
               mid,
               mediaMid: song.audioSpec,
+              quality: quality,
             );
     }
     if (song.isKugou) {
       final hash = song.kugouHash;
       return hash == null
           ? null
-          : KugouPlaybackService.instance.resolveStreamUrl(hash);
+          : KugouPlaybackService.instance.resolveStreamUrl(
+              hash,
+              quality: quality,
+            );
     }
     if (song.isKuwo) {
       final rid = song.kuwoRid;
       return rid == null
           ? null
-          : KuwoPlaybackService.instance.resolveStreamUrl(rid);
+          : KuwoPlaybackService.instance.resolveStreamUrl(
+              rid,
+              quality: quality,
+            );
     }
     if (song.isMigu) {
       final cid = song.miguCopyrightId;
       return cid == null
           ? null
-          : MiguPlaybackService.instance.resolveStreamUrl(cid, song: song);
+          : MiguPlaybackService.instance.resolveStreamUrl(
+              cid,
+              song: song,
+              quality: quality,
+            );
     }
     return null;
   }
@@ -1231,6 +1202,14 @@ class PlayerService with WidgetsBindingObserver {
     final localFile = DownloadService.instance.localFileFor(song.id);
     if (localFile != null) {
       return mk.Media(localFile.path);
+    }
+
+    // 本机导入的本地音频（「文件」App 导入）：直接交给引擎读本地文件。
+    final localPath = (song.uri ?? '').trim();
+    if (localPath.isNotEmpty &&
+        !localPath.startsWith('http') &&
+        File(localPath).existsSync()) {
+      return mk.Media(localPath);
     }
 
     // 网易云：临时直链 + 网易云 CDN 的 Referer，不碰飞牛的缓存/CUE 逻辑。
@@ -1459,8 +1438,8 @@ class PlayerService with WidgetsBindingObserver {
     // 投屏遥控模式：点漫游/新队列 = 更新逻辑队列 + 把起始歌曲推送到投屏设备。
     // 不加载/不启动本机引擎（本机已暂停），避免手机和电视各播各的。
     if (isCasting.value) {
-      // 应用目标模式（漫游 shuffle / 默认 loop），让队列续播语义与本机一致。
-      final targetMode = mode ?? PlaybackMode.loop;
+      // 应用目标模式（显式传入优先，否则沿用当前模式），让队列续播语义与本机一致。
+      final targetMode = mode ?? playbackMode.value;
       if (playbackMode.value != targetMode || mode != null) {
         playbackMode.value = targetMode;
       }
@@ -1533,12 +1512,17 @@ class PlayerService with WidgetsBindingObserver {
       return;
     }
 
-    // 目标模式：调用方传入（如漫游 shuffle）则用传入值，否则默认 loop。
+    // 目标模式：调用方传入（如漫游/随机）则用传入值，否则沿用当前模式。
+    // 以前这里默认 loop：用户刚切好的随机/单曲，点开新队列就被重置回列表循环。
     // 在引擎加载之后立即应用模式，避免「playQueue 返回后再调
     // setPlaybackMode」的窗口里播完自动顺序切歌（表现为列表循环而非随机）。
-    final targetMode = mode ?? PlaybackMode.loop;
+    final targetMode = mode ?? playbackMode.value;
     if (playbackMode.value != targetMode || mode != null) {
-      await setPlaybackMode(targetMode);
+      // 显式传入 mode（漫游/playShuffle）时队列顺序由调用方决定，别原地再打乱。
+      await setPlaybackMode(targetMode, shuffleInPlace: false);
+    } else if (targetMode == PlaybackMode.shuffle) {
+      _engineOrderMatchesQueue = false;
+      await _applyPlaybackMode(targetMode);
     } else {
       await _applyPlaybackMode(targetMode);
     }
@@ -2444,25 +2428,13 @@ class PlayerService with WidgetsBindingObserver {
     final list = queue.value;
     final idx = currentIndex.value;
     if (list.isEmpty || idx < 0) return;
-    // 随机：手动「下一首」同样随机挑一首没播过的，不是队列顺序下一首。
-    if (playbackMode.value == PlaybackMode.shuffle) {
-      if (_roamStartPending) {
-        _roamStartPending = false;
-        await _startRoamFromPending();
-        return;
-      }
-      await _advanceShuffleRandom(resumePlayback: isPlaying.value);
-      return;
-    }
     final targetIdx = idx + 1;
     if (targetIdx >= queue.value.length) {
-      // 逻辑队尾：loop 回卷到队首（可能跨引擎）。
-      if (playbackMode.value == PlaybackMode.loop) {
-        await _activateLogicalIndex(0);
-        try {
-          await _activeEngine.play();
-        } catch (_) {}
-      }
+      // 逻辑队尾：列表循环/单曲循环都回卷到队首（手动「下一首」照常换歌）。
+      await _activateLogicalIndex(0);
+      try {
+        await _activeEngine.play();
+      } catch (_) {}
       return;
     }
     await _advanceToLogicalIndex(targetIdx);
@@ -2746,15 +2718,11 @@ class PlayerService with WidgetsBindingObserver {
     final idx = currentIndex.value;
     if (list.isEmpty || idx < 0) return;
     if (idx == 0) {
-      // 逻辑队首：loop 回卷到队尾（可能跨引擎）；否则重播当前曲。
-      if (playbackMode.value == PlaybackMode.loop) {
-        await _activateLogicalIndex(list.length - 1);
-        try {
-          await _activeEngine.play();
-        } catch (_) {}
-      } else {
-        await _activeEngine.seek(Duration.zero);
-      }
+      // 逻辑队首：回卷到队尾（可能跨引擎），列表循环/单曲循环一致。
+      await _activateLogicalIndex(list.length - 1);
+      try {
+        await _activeEngine.play();
+      } catch (_) {}
       return;
     }
     final wasPlaying = _activeEngine.playing;
@@ -3017,15 +2985,9 @@ class PlayerService with WidgetsBindingObserver {
     final base = songs.where((s) => (s.uri ?? '').trim().isNotEmpty).toList();
     if (base.isEmpty) return;
     final playable = [...base]..shuffle(Random());
-    await playQueue(playable, 0);
-    // 本地乱序队列直接进入随机模式（run 不自动回卷，播完逻辑层续接）
-    try {
-      await _applyPlaybackMode(PlaybackMode.shuffle);
-      playbackMode.value = PlaybackMode.shuffle;
-      _schedulePersistPlaybackState();
-    } catch (e) {
-      if (kDebugMode) debugPrint('playShuffle applyPlaybackMode error: $e');
-    }
+    // 随机模式交给 playQueue 统一应用（走 setPlaybackMode：本轮记录、单曲 run
+    // 等初始化都会做，不再手动改值绕过）。
+    await playQueue(playable, 0, mode: PlaybackMode.shuffle);
     // 播完末尾自动把原列表重新乱序续接
     queueExtender = () async => ([...base]..shuffle(Random()));
   }
@@ -3044,7 +3006,10 @@ class PlayerService with WidgetsBindingObserver {
     await setPlaybackMode(next);
   }
 
-  Future<void> setPlaybackMode(PlaybackMode mode) async {
+  Future<void> setPlaybackMode(
+    PlaybackMode mode, {
+    bool shuffleInPlace = true,
+  }) async {
     await _initFuture;
     // 先写状态再同步播放器：playbackMode 是唯一真源，
     // 播放器异步调用即使挂起/失败也不影响 UI 状态与漫游逻辑。
@@ -3055,18 +3020,15 @@ class PlayerService with WidgetsBindingObserver {
     try {
       _roamStartPending = false;
       if (mode == PlaybackMode.shuffle && previous != PlaybackMode.shuffle) {
-        // 随机 = 播完当前这首再从队列随机挑一首（不打乱队列）。
-        // 记下当前这首，本轮不再重复。播放顺序与物理 run 顺序不一致。
-        _engineOrderMatchesQueue = false;
-        _shufflePlayed
-          ..clear()
-          ..addAll([if (currentSong.value != null) currentSong.value!.id]);
+        // 随机 = 打乱一次队列后顺序播（和 Baka 一致）。当前这首继续播，不重载。
+        if (shuffleInPlace) {
+          await _shuffleQueueInPlace();
+        } else {
+          _engineOrderMatchesQueue = false;
+        }
         _debugLog('进入随机：起始歌=${currentSong.value?.title ?? '无'}');
-        // 若当前引擎 run 里还剩多首，缩成单首，否则曲末不认 completed。
-        unawaited(_shrinkActiveRunForShuffle());
       } else if (mode != PlaybackMode.shuffle &&
           previous == PlaybackMode.shuffle) {
-        _shufflePlayed.clear();
         await _restoreQueueOrder();
       }
       await _applyPlaybackMode(mode);
@@ -3076,8 +3038,6 @@ class PlayerService with WidgetsBindingObserver {
   }
 
   /// 退出随机：按进入随机前的顺序把队列排回去，当前这首继续播。
-  /// 新逻辑进入随机不打乱队列，这里只在旧状态（_orderBeforeShuffle 有值）时
-  /// 做一次还原。
   Future<void> _restoreQueueOrder() async {
     final saved = _orderBeforeShuffle;
     _orderBeforeShuffle = null;
@@ -4584,6 +4544,14 @@ class PlayerService with WidgetsBindingObserver {
     final localFile = DownloadService.instance.localFileFor(song.id);
     if (localFile != null) {
       return AudioSource.file(localFile.path);
+    }
+
+    // 本机导入的本地音频（「文件」App 导入）：直接读文件，不走在线/飞牛链路。
+    final localPath = (song.uri ?? '').trim();
+    if (localPath.isNotEmpty &&
+        !localPath.startsWith('http') &&
+        File(localPath).existsSync()) {
+      return AudioSource.file(localPath);
     }
 
     // 网易云歌曲：完全绕开飞牛的缓存/转码链路，直接用解析出的临时直链。

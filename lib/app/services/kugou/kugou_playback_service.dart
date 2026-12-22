@@ -116,8 +116,11 @@ class KugouPlaybackService {
 
   /// 缓存 key 带上音质：先播过（默认档）再按别的档下载，不能拿到缓存里的那条。
   static String _qualityKey(String id, String? quality) {
-    final q = (quality ?? '').trim().toLowerCase();
-    return q.isEmpty ? id : '$id|$q';
+    final raw = (quality ?? '').trim().toLowerCase();
+    final q = raw.isEmpty
+        ? UnblockSourceService.instance.effectiveQuality.trim().toLowerCase()
+        : raw;
+    return '$id|$q';
   }
 
   /// 选了 320k / 无损 / Hi-Res 时为 true。
@@ -128,6 +131,9 @@ class KugouPlaybackService {
         q == 'flac' ||
         q == 'flac24bit' ||
         q == 'hires' ||
+        q == 'master' ||
+        q == 'atmos' ||
+        q == 'atmos_plus' ||
         q == 'lossless';
   }
 
@@ -172,6 +178,9 @@ class KugouPlaybackService {
     String? quality,
   ) async {
     final meta = _meta[hash];
+    final q = (quality == null || quality.trim().isEmpty)
+        ? UnblockSourceService.instance.effectiveQuality
+        : quality.trim();
     // 没有 dfid 时官方取址一律 20018（会员曲按设备+账号发地址），
     // 先补一发再竞速；10 分钟内只补一次，别把风控惹毛。
     if (!KugouAuth.instance.hasDfid) {
@@ -194,14 +203,14 @@ class KugouPlaybackService {
         durationMs: meta?.durationMs ?? 0,
         name: meta?.name,
         singer: meta?.singer,
-        ownFetch: (officialUseful && !_wantsHighQuality(quality))
+        ownFetch: (officialUseful && !_wantsHighQuality(q))
             ? () => KugouApiClient.instance.songUrl(
                 hash,
                 albumId: meta?.albumId,
                 albumAudioId: meta?.albumAudioId,
               )
             : null,
-        quality: quality,
+        quality: q,
       );
       if (url == null) {
         if (!UnblockSourceService.instance.isRateLimited) {
@@ -246,8 +255,9 @@ class KugouPlaybackService {
       final hash = SongSource.decodeKugou(song.id);
       if (hash == null) continue;
       _rememberRefs(song, hash);
-      if (_cache[hash]?.isExpired == false) continue;
-      if (_unresolvable.contains(hash)) continue;
+      final key = _qualityKey(hash, null);
+      if (_cache[key]?.isExpired == false) continue;
+      if (_unresolvable.contains(key)) continue;
       pending.add(hash);
     }
 
@@ -265,7 +275,7 @@ class KugouPlaybackService {
         playable.add(song);
         continue;
       }
-      if (_unresolvable.contains(hash)) {
+      if (_unresolvable.contains(_qualityKey(hash, null))) {
         dropped++;
         continue;
       }
@@ -295,8 +305,10 @@ class KugouPlaybackService {
   }
 
   void invalidate(String hash) {
-    _cache.remove(hash);
-    _unresolvable.remove(hash);
+    final prefix = '$hash|';
+    _cache.removeWhere((k, _) => k.startsWith(prefix));
+    _unresolvable.removeWhere((k) => k.startsWith(prefix));
+    _inflight.removeWhere((k, _) => k.startsWith(prefix));
   }
 
   void clear() {

@@ -5,7 +5,9 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../../app/services/db/dao/download_dao.dart';
 import '../../app/services/download/download_service.dart';
+import '../../app/services/local_music_service.dart';
 import '../../app/services/player_service.dart';
+import '../../app/router/app_router.dart';
 import '../../app/services/stream_spec.dart';
 import '../../app/state/song_source.dart';
 import '../../components/index.dart';
@@ -107,6 +109,13 @@ class _DownloadsPageState extends State<DownloadsPage> {
       appBar: AppTopBar(
         title: '本地',
         actions: [
+          if (LocalMusicService.instance.supported)
+            IconButton(
+              tooltip: '本地音乐',
+              icon: const Icon(Icons.library_music_outlined),
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(AppRoutes.localMusic),
+            ),
           IconButton(
             tooltip: '下载目录',
             icon: const Icon(Icons.folder_open_rounded),
@@ -153,6 +162,14 @@ class _DownloadsPageState extends State<DownloadsPage> {
           ],
         ),
         actions: [
+          if (isIOS)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                LocalMusicService.instance.browseDownloads();
+              },
+              child: const Text('打开文件App'),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('关闭'),

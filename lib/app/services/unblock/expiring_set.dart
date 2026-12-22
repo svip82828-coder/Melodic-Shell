@@ -25,5 +25,9 @@ class ExpiringSet<T> {
 
   bool remove(T value) => _until.remove(value) != null;
 
+  void removeWhere(bool Function(T value) test) {
+    _until.removeWhere((key, _) => test(key));
+  }
+
   void clear() => _until.clear();
 }

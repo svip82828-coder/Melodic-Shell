@@ -79,8 +79,11 @@ class MiguPlaybackService {
   /// 没有歌名，按歌名搜酷狗/酷我的兜底就会被跳过（keyword 空直接 return）。
   /// 缓存 key 带上音质：先播过（默认档）再按别的档下载，不能拿到缓存里的那条。
   static String _qualityKey(String id, String? quality) {
-    final q = (quality ?? '').trim().toLowerCase();
-    return q.isEmpty ? id : '$id|$q';
+    final raw = (quality ?? '').trim().toLowerCase();
+    final q = raw.isEmpty
+        ? UnblockSourceService.instance.effectiveQuality.trim().toLowerCase()
+        : raw;
+    return '$id|$q';
   }
 
   Future<String?> resolveStreamUrl(
@@ -175,8 +178,9 @@ class MiguPlaybackService {
       final cid = SongSource.decodeMigu(song.id);
       if (cid == null) continue;
       _remember(song, cid);
-      if (_cache[cid]?.isExpired == false) continue;
-      if (_unresolvable.contains(cid)) continue;
+      final key = _qualityKey(cid, null);
+      if (_cache[key]?.isExpired == false) continue;
+      if (_unresolvable.contains(key)) continue;
       pending.add(cid);
     }
     await Future.wait([for (final cid in pending) resolveStreamUrl(cid)]);
@@ -189,7 +193,7 @@ class MiguPlaybackService {
         playable.add(song);
         continue;
       }
-      if (_unresolvable.contains(cid)) {
+      if (_unresolvable.contains(_qualityKey(cid, null))) {
         dropped++;
         continue;
       }
@@ -213,8 +217,10 @@ class MiguPlaybackService {
   }
 
   void invalidate(String copyrightId) {
-    _cache.remove(copyrightId);
-    _unresolvable.remove(copyrightId);
+    final prefix = '$copyrightId|';
+    _cache.removeWhere((k, _) => k.startsWith(prefix));
+    _unresolvable.removeWhere((k) => k.startsWith(prefix));
+    _inflight.removeWhere((k, _) => k.startsWith(prefix));
   }
 
   void clear() {

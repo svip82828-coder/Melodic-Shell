@@ -4,24 +4,41 @@ import '../state/song_state.dart';
 import 'download/download_service.dart';
 import 'lxscript/lx_source_manager.dart';
 import 'player_service.dart';
+import 'unblock/unblock_source.dart';
 
-/// 在线歌的「音频规格」：实际拿到的文件是什么格式、多大、大概多少码率。
+/// 在线歌的「音频规格」：实际在播的文件是什么格式、多大、大概多少码率。
 ///
-/// 网易以外的在线源把各自的 id 借放在 `SongEntity.audioSpec` 里（QQ 的
-/// mediaMid、酷狗的 albumAudioId…），播放页「更多」原来直接把那串 id 当规格
-/// 显示。这里改成看真正在播的文件：已下载的读本地文件头，在线的拉当前地址
-/// 开头 64KB，显示成「FLAC · 32.4MB · 约 960kbps」。
+/// 只在打开歌曲详情（播放页「更多」/ 已下载的在线歌）时探一次，不在播放路径上
+/// 反复发请求。换了档位但「下一曲生效」还没切歌时，按「正在播的这条流解析时用的
+/// 档位」去探，保证显示的是当前这首的真实规格。
 class StreamSpec {
   StreamSpec._();
 
-  /// 歌曲 id → 规格文字。同一首只探一次（地址换了音质也基本不变）。
+  /// 缓存 key = 歌曲 id + 探测档位：同一首歌换了档位重新播时不会拿旧规格。
   static final Map<String, String> _cache = {};
+  static final Map<String, (String?, int)> _rawCache = {};
 
   static bool isOnline(SongEntity s) =>
       s.isNetease || s.isQQ || s.isKugou || s.isKuwo || s.isMigu;
 
-  static Future<String?> describe(SongEntity song) async {
-    final hit = _cache[song.id];
+  /// 这首歌该按哪个档位探测：正在播的用「解析时用的档位」，
+  /// 其它（如已下载的在线歌）用当前生效档位。
+  static String _qualityFor(SongEntity song) {
+    final player = PlayerService.instance;
+    if (player.currentSong.value?.id == song.id) {
+      final q = player.playingQualityId;
+      if (q != null && q.trim().isNotEmpty) return q.trim().toLowerCase();
+    }
+    final q = UnblockSourceService.instance.effectiveQuality;
+    return q.trim().toLowerCase();
+  }
+
+  static String _key(SongEntity song) => '${song.id}|${_qualityFor(song)}';
+
+  /// 探测某首歌当前真实流的 (格式, 大小字节)。取不到返回 (null, 0)。
+  static Future<(String?, int)> probeRaw(SongEntity song) async {
+    final key = _key(song);
+    final hit = _rawCache[key];
     if (hit != null) return hit;
     try {
       String? format;
@@ -34,23 +51,52 @@ class StreamSpec {
         await raf.close();
         format = formatOf(head);
       } else {
-        final url = await PlayerService.instance.onlineStreamUrlFor(song);
-        if (url == null) return null;
+        final url = await PlayerService.instance.onlineStreamUrlFor(
+          song,
+          quality: _qualityFor(song),
+        );
+        if (url == null) return (null, 0);
         final probe = await LxSourceManager.probeAudio(url);
-        if (probe.format == null) return null;
+        if (probe.format == null) return (null, 0);
         format = probe.format;
         size = probe.size;
       }
-      final text = compose(format, size, song.durationMs ?? 0);
-      if (text != null) {
-        if (_cache.length > 500) _cache.clear();
-        _cache[song.id] = text;
-      }
-      return text;
+      final result = (format, size);
+      if (_rawCache.length > 500) _rawCache.clear();
+      _rawCache[key] = result;
+      return result;
     } catch (e) {
       debugPrint('[流信息] ${song.id} 探测失败：$e');
-      return null;
+      return (null, 0);
     }
+  }
+
+  static Future<String?> describe(SongEntity song) async {
+    final key = _key(song);
+    final hit = _cache[key];
+    if (hit != null) return hit;
+    final raw = await probeRaw(song);
+    if (raw.$1 == null) return null;
+    final text = compose(raw.$1, raw.$2, song.durationMs ?? 0);
+    if (text != null) {
+      final tier = tierLabel(raw.$2, song.durationMs ?? 0);
+      final full = tier.isEmpty ? text : '$tier · $text';
+      if (_cache.length > 500) _cache.clear();
+      _cache[key] = full;
+      return full;
+    }
+    return text;
+  }
+
+  /// 按实际码率认档位（详情页「音频规格」开头显示）：母带 / Hi-Res / 无损 / 高品 / 标准。
+  static String tierLabel(int size, int durationMs) {
+    if (size <= 0 || durationMs <= 0) return '';
+    final kbps = (size * 8 / durationMs).round();
+    if (kbps >= 1800) return '母带 Master';
+    if (kbps >= 1100) return 'Hi-Res';
+    if (kbps >= 600) return '无损';
+    if (kbps >= 240) return '高品 320k';
+    return '标准 128k';
   }
 
   /// 按文件头认格式。
@@ -80,5 +126,15 @@ class StreamSpec {
   }
 
   @visibleForTesting
-  static void resetForTest() => _cache.clear();
+  static void resetForTest() {
+    _cache.clear();
+    _rawCache.clear();
+  }
+
+  /// 清掉某首在线歌的规格缓存（重新探测用）。
+  static void invalidate(String songId) {
+    final prefix = '$songId|';
+    _cache.removeWhere((k, _) => k.startsWith(prefix));
+    _rawCache.removeWhere((k, _) => k.startsWith(prefix));
+  }
 }

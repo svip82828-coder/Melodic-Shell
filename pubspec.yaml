@@ -144,6 +144,7 @@ flutter:
     # 音乐来源图标（「我的 → 音乐来源」用）
     # 内置 LX 脚本音源（ikun）
     - assets/lx/ikun_music_source.js
+    - assets/lx/wanxiang_music_source.js
     - assets/source/feiniu.png
     - assets/source/netease.png
     - assets/source/qq.png

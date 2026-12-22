@@ -82,8 +82,11 @@ class KuwoPlaybackService {
 
   /// 缓存 key 带上音质：先播过（默认档）再按别的档下载，不能拿到缓存里的那条。
   static String _qualityKey(String id, String? quality) {
-    final q = (quality ?? '').trim().toLowerCase();
-    return q.isEmpty ? id : '$id|$q';
+    final raw = (quality ?? '').trim().toLowerCase();
+    final q = raw.isEmpty
+        ? UnblockSourceService.instance.effectiveQuality.trim().toLowerCase()
+        : raw;
+    return '$id|$q';
   }
 
   Future<String?> resolveStreamUrl(
@@ -124,7 +127,7 @@ class KuwoPlaybackService {
   ) async {
     final meta = _meta[rid];
     final q = (quality == null || quality.trim().isEmpty)
-        ? UnblockSourceService.instance.config.value.quality
+        ? UnblockSourceService.instance.effectiveQuality
         : quality.trim();
     String? url;
     try {
@@ -212,8 +215,9 @@ class KuwoPlaybackService {
       final rid = SongSource.decodeKuwo(song.id);
       if (rid == null) continue;
       _remember(song, rid);
-      if (_cache[rid]?.isExpired == false) continue;
-      if (_unresolvable.contains(rid)) continue;
+      final key = _qualityKey(rid, null);
+      if (_cache[key]?.isExpired == false) continue;
+      if (_unresolvable.contains(key)) continue;
       pending.add(rid);
     }
     await Future.wait([for (final rid in pending) resolveStreamUrl(rid)]);
@@ -226,7 +230,7 @@ class KuwoPlaybackService {
         playable.add(song);
         continue;
       }
-      if (_unresolvable.contains(rid)) {
+      if (_unresolvable.contains(_qualityKey(rid, null))) {
         dropped++;
         continue;
       }
@@ -247,8 +251,10 @@ class KuwoPlaybackService {
   }
 
   void invalidate(String rid) {
-    _cache.remove(rid);
-    _unresolvable.remove(rid);
+    final prefix = '$rid|';
+    _cache.removeWhere((k, _) => k.startsWith(prefix));
+    _unresolvable.removeWhere((k) => k.startsWith(prefix));
+    _inflight.removeWhere((k, _) => k.startsWith(prefix));
   }
 
   void clear() {

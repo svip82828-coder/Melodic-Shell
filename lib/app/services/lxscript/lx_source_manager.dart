@@ -95,6 +95,15 @@ class LxSourceManager {
   static const String builtinIkunId = 'builtin_ikun';
   static const String _builtinIkunAsset = 'assets/lx/ikun_music_source.js';
   static const String _builtinIkunVersion = 'ikun-v4';
+  static const String builtinWanxiangId = 'builtin_wanxiang';
+  static const String _builtinWanxiangAsset =
+      'assets/lx/wanxiang_music_source.js';
+  static const String _builtinWanxiangVersion = 'wanxiang-v1';
+  static const String _wanxiangSeedKey = 'lx_sources_builtin_seed_wanxiang';
+
+  /// 是否内置脚本：不出现在脚本列表 / 测试里（空壳的解析循环仍会用它们取址）。
+  static bool isBuiltinId(String id) =>
+      id == builtinIkunId || id == builtinWanxiangId;
   static const String _dirName = 'lx_sources';
 
   final List<LxSource> _metas = [];
@@ -145,6 +154,12 @@ class LxSourceManager {
   /// 应用自带的内置脚本：首次启动 / 版本变化时从资源里装一份，
   /// 用户删掉后不再自动补回；用户自己已导入同名脚本时不重复添加。
   Future<void> _seedBuiltinScript(SharedPreferences prefs) async {
+    await _seedBuiltinIkun(prefs);
+    await _seedBuiltinWanxiang(prefs);
+  }
+
+  /// 内置「爱酷（ikun）」音源脚本。
+  Future<void> _seedBuiltinIkun(SharedPreferences prefs) async {
     if (prefs.getString(_builtinSeedKey) == _builtinIkunVersion) return;
     try {
       final text = await rootBundle.loadString(_builtinIkunAsset);
@@ -186,6 +201,52 @@ class LxSourceManager {
       debugPrint('[脚本] 已内置脚本：$name');
     } catch (e) {
       debugPrint('[脚本] 内置脚本载入失败：$e');
+    }
+  }
+
+  /// 内置「万象音源」：从资源装一份并默认启用（独立 seed 版本号，用户删了不再补回）。
+  Future<void> _seedBuiltinWanxiang(SharedPreferences prefs) async {
+    if (prefs.getString(_wanxiangSeedKey) == _builtinWanxiangVersion) return;
+    try {
+      final text = await rootBundle.loadString(_builtinWanxiangAsset);
+      if (text.trim().isEmpty) return;
+      final oldIdx = _metas.indexWhere((m) => m.id == builtinWanxiangId);
+      if (oldIdx >= 0) {
+        final oldFile = await _fileFor(builtinWanxiangId);
+        await oldFile.writeAsString(text);
+        _runtimes.remove(builtinWanxiangId)?.dispose();
+        _metas.removeAt(oldIdx);
+      }
+      final runtime = LxScriptRuntime();
+      final ok = await runtime.load(text);
+      if (!ok) {
+        runtime.dispose();
+        return;
+      }
+      final name = runtime.name.isNotEmpty ? runtime.name : '万象音源';
+      if (_metas.any((m) => m.name == name)) {
+        runtime.dispose();
+        await prefs.setString(_wanxiangSeedKey, _builtinWanxiangVersion);
+        return;
+      }
+      final file = await _fileFor(builtinWanxiangId);
+      await file.writeAsString(text);
+      _runtimes[builtinWanxiangId] = runtime;
+      _metas.insert(
+        0,
+        LxSource(
+          id: builtinWanxiangId,
+          name: name,
+          enabled: true,
+          sources: runtime.sources,
+        ),
+      );
+      await _persist();
+      await prefs.setString(_wanxiangSeedKey, _builtinWanxiangVersion);
+      _bump();
+      debugPrint('[脚本] 已内置脚本：$name');
+    } catch (e) {
+      debugPrint('[脚本] 内置万象脚本载入失败：$e');
     }
   }
 
@@ -673,10 +734,36 @@ class LxSourceManager {
     }
   }
 
+  /// 最近探测过的地址结果（10 分钟内复用）。一次测试里同一地址常被不同档位
+  /// 反复返回（flac/Hi-Res/母带给同一个链接），不重复发网络请求。
+  static final Map<String, ({bool ok, String detail, String? format, int size})>
+  _probeCache = {};
+  static final Map<String, DateTime> _probeCacheAt = {};
+  static const Duration _probeCacheTtl = Duration(minutes: 10);
+
   /// 拉链接开头 64KB（跟随跳转），看是不是音频。给「测试」按钮用。
   /// [format] 按文件头认（FLAC / MP3 / M4A / OGG），[size] 是整首字节数（拿不到为 0）。
   static Future<({bool ok, String detail, String? format, int size})>
   probeAudio(String url) async {
+    final hit = _probeCache[url];
+    final at = _probeCacheAt[url];
+    if (hit != null &&
+        at != null &&
+        DateTime.now().difference(at) < _probeCacheTtl) {
+      return hit;
+    }
+    final result = await _probeAudioRaw(url);
+    if (_probeCache.length > 300) {
+      _probeCache.clear();
+      _probeCacheAt.clear();
+    }
+    _probeCache[url] = result;
+    _probeCacheAt[url] = DateTime.now();
+    return result;
+  }
+
+  static Future<({bool ok, String detail, String? format, int size})>
+  _probeAudioRaw(String url) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 6)
       ..userAgent = 'Mozilla/5.0';
@@ -704,9 +791,12 @@ class LxSourceManager {
                   head[0] == 0xFF &&
                   (head[1] & 0xE0) == 0xE0));
       if (isAudio) {
-        // Content-Range: bytes 0-65535/12345678 → 整首大小
-        final range = resp.headers.value(HttpHeaders.contentRangeHeader) ?? '';
-        final total = int.tryParse(range.split('/').last) ?? resp.contentLength;
+        // 整首大小：优先 Content-Range 的 /total；没给再 HEAD 拿 Content-Length；
+        // 实在拿不到标「大小未知」，不瞎报一个数。
+        var total = _totalFromContentRange(resp);
+        if (total <= 0) {
+          total = await _headContentLength(url);
+        }
         final format = startsWith('fLaC')
             ? 'FLAC'
             : startsWith('ftyp', 4)
@@ -723,7 +813,9 @@ class LxSourceManager {
         final tooSmall = total > 0 && total < 1048576;
         return (
           ok: !tooSmall,
-          detail: tooSmall ? '只有 $size，像是提示音或片段' : '音频 $size',
+          detail: tooSmall
+              ? '只有 $size，像是提示音或片段'
+              : (total > 0 ? '音频 $size' : '音频（大小未知）'),
           format: format,
           size: total > 0 ? total : 0,
         );
@@ -750,6 +842,29 @@ class LxSourceManager {
     }
   }
 
+  static int _totalFromContentRange(HttpClientResponse resp) {
+    final range = resp.headers.value(HttpHeaders.contentRangeHeader) ?? '';
+    if (range.isEmpty) return -1;
+    final parts = range.split('/');
+    if (parts.length < 2) return -1;
+    return int.tryParse(parts.last.trim()) ?? -1;
+  }
+
+  static Future<int> _headContentLength(String url) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 5)
+      ..userAgent = 'Mozilla/5.0';
+    try {
+      final req = await client.headUrl(Uri.parse(url));
+      final resp = await req.close().timeout(const Duration(seconds: 5));
+      return resp.contentLength;
+    } catch (_) {
+      return -1;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   /// 已知只会返回占位音频的地址前缀。2026-11-05 实测：ikun（c.wwwweb.top）
   /// 的**酷狗**不管什么歌都回同一个 gitcode 上的 7 秒 mp3，「聚合音源-A」
   /// 等脚本照单全收报「命中」，播出来 7 秒就切歌；后台预取还会把整个歌单
@@ -766,6 +881,11 @@ class LxSourceManager {
   @visibleForTesting
   bool isPlaceholder(String url, String songKey) {
     if (_placeholderPrefixes.any(url.startsWith)) return true;
+    // 协议可能是 http 也可能是 https，按域名再兜一层。
+    final host = Uri.tryParse(url)?.host ?? '';
+    if (host == 'cdn-img.gitcode.com' || host.endsWith('.gitcode.com')) {
+      return true;
+    }
     final base = url.split('?').first;
     if (_placeholders.contains(base)) return true;
     final owner = _urlOwner[base];
@@ -805,7 +925,7 @@ class LxSourceManager {
     // 内置 ikun 是内置链专用，不在脚本列表也不在「测试」里出现：
     // 测试页只测用户自己导入的脚本。
     final enabled = _metas
-        .where((m) => m.enabled && m.id != builtinIkunId)
+        .where((m) => m.enabled && !isBuiltinId(m.id))
         .toList();
     final info = _musicInfo(platform, songId, name: name, singer: singer);
 
@@ -832,6 +952,8 @@ class LxSourceManager {
           info: info,
           quality: quality,
           timeout: const Duration(seconds: 6),
+          // 测试走最低优先级：别挤占播放/预取，也不会被前台任务丢掉。
+          lowPriority: true,
         );
         sw.stop();
         final ms = sw.elapsedMilliseconds;
@@ -1039,5 +1161,6 @@ String _lxPlatformZh(String p) {
 /// 日志里的脚本短名：内置 ikun 叫「爱酷」，其余去掉名字里的 [xxx] 装饰。
 String _shortScriptName(LxSource meta) {
   if (meta.id == LxSourceManager.builtinIkunId) return '爱酷';
+  if (meta.id == LxSourceManager.builtinWanxiangId) return '万象';
   return meta.name.replaceAll(RegExp(r'\[[^\]]*\]'), '').trim();
 }

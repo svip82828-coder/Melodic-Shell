@@ -9,20 +9,49 @@ import '../../components/index.dart';
 
 /// 一个可测平台。
 class _Pf {
-  const _Pf(this.code, this.sourceId, this.short);
+  const _Pf(this.code, this.sourceId, this.short, this.accent);
 
   final String code;
   final String sourceId;
   final String short;
+  final Color accent;
 }
 
 const List<_Pf> _platforms = [
-  _Pf('kg', 'kugou', '酷狗'),
-  _Pf('kw', 'kuwo', '酷我'),
-  _Pf('wy', 'netease', '网易'),
-  _Pf('tx', 'qq', '扣扣'),
-  _Pf('mg', 'migu', '咪咕'),
+  _Pf('kg', 'kugou', '酷狗', Color(0xFF4A90FF)),
+  _Pf('kw', 'kuwo', '酷我', Color(0xFFFF9838)),
+  _Pf('wy', 'netease', '网易', Color(0xFFF2544B)),
+  _Pf('tx', 'qq', '扣扣', Color(0xFF16B37A)),
+  _Pf('mg', 'migu', '咪咕', Color(0xFFE060B8)),
 ];
+
+/// 音质档位列。
+class _Tier {
+  const _Tier(this.id, this.label, this.rank);
+
+  final String id;
+  final String label;
+
+  /// 档位高低（0=128k … 4=master），用来判断拿到的文件是否真达到这一档。
+  final int rank;
+}
+
+const List<_Tier> _tiers = [
+  _Tier('128k', 'MP3', 0),
+  _Tier('320k', 'HQ', 1),
+  _Tier('flac', 'FLAC', 2),
+  _Tier('flac24bit', 'Hi-Res', 3),
+  _Tier('master', 'Master', 4),
+];
+
+/// 按文件实际码率认档位：母带 / Hi-Res / 无损 / 高品 / 标准。
+int _rankOfKbps(int kbps) {
+  if (kbps >= 1800) return 4;
+  if (kbps >= 1100) return 3;
+  if (kbps >= 600) return 2;
+  if (kbps >= 240) return 1;
+  return 0;
+}
 
 class _PfResult {
   _PfResult(this.pf);
@@ -30,24 +59,22 @@ class _PfResult {
   final _Pf pf;
   bool testing = true;
   String? error;
-  List<LxTestRow> rows = const [];
 
-  int get okCount => rows.where((r) => r.ok).length;
+  /// 档位 id → 该档是否**验证**通过（拿到的文件码率真达到这一档）。
+  final Map<String, bool> tierOk = {};
 
-  LxTestRow? get best {
-    for (final r in rows) {
-      if (r.ok) return r;
-    }
-    return null;
-  }
+  /// 档位 id → 该档拿到的文件大小（字节）。
+  final Map<String, int> tierSize = {};
 
-  bool get ok => !testing && error == null && best != null;
+  String? bestUrl;
+  String? bestQuality;
+  int bestSize = 0;
+
+  bool get anyOk => tierOk.values.any((e) => e);
 }
 
-/// 音源脚本「音源测试」页。
-///
-/// 勾 1 个平台 = 单源：按脚本逐行给出格式 / 大小 / 延迟 / 状态。
-/// 勾多个平台 = 多源：平台 × 脚本 矩阵，只看每个平台有没有取到地址。
+/// 音源测试页：平台 × 音质档位矩阵，看每个平台每一档能不能取到地址。
+/// 只测**用户自己导入的脚本**（内置的爱酷/万象、聆澜/CIT 等内置链不参与）。
 class LxTestPage extends StatefulWidget {
   const LxTestPage({super.key});
 
@@ -56,29 +83,19 @@ class LxTestPage extends StatefulWidget {
 }
 
 class _LxTestPageState extends State<LxTestPage> {
-  final _mgr = LxSourceManager.instance;
   final Set<String> _sel = {};
   final Map<String, _PfResult> _results = {};
+  final Map<String, int> _labelCounts = {};
 
   bool get _running => _results.values.any((r) => r.testing);
-
-  /// 已经测出来的脚本名（矩阵的列），按首次出现顺序。
-  List<String> get _scriptNames {
-    final seen = <String>[];
-    for (final r in _results.values) {
-      for (final row in r.rows) {
-        if (!seen.contains(row.name)) seen.add(row.name);
-      }
-    }
-    return seen;
-  }
 
   @override
   void initState() {
     super.initState();
+    _sel.addAll(const ['kg', 'kw', 'wy', 'tx']);
     final song = PlayerService.instance.currentSong.value;
     final code = song == null ? null : _codeOf(song.id);
-    _sel.add(code ?? 'kg');
+    if (code != null) _sel.add(code);
   }
 
   String? _codeOf(String id) {
@@ -121,9 +138,52 @@ class _LxTestPageState extends State<LxTestPage> {
     }
     final source = MusicSourceRegistry.instance.byId(pf.sourceId);
     final keyword = '${song.title} ${song.artistDisplayName}'.trim();
-    final found = await source.search(keyword, limit: 3);
+    List<SongEntity> found;
+    try {
+      found = await source.search(keyword, limit: 10);
+    } catch (_) {
+      found = const [];
+    }
     if (found.isEmpty) return null;
-    final decoded = _decode(pf.code, found.first.id);
+    // 挑最像的一首：标题相同/包含 + 歌手对得上 + 时长接近，别拿错版本去测。
+    final wantTitle = song.title.trim().toLowerCase();
+    final wantArtist = song.artistDisplayName.trim().toLowerCase();
+    final wantMs = song.durationMs ?? 0;
+    var best = found.first;
+    var bestScore = -1e9;
+    for (final cand in found) {
+      final t = cand.title.trim().toLowerCase();
+      final a = cand.artistDisplayName.trim().toLowerCase();
+      var score = 0.0;
+      if (t == wantTitle) {
+        score += 6;
+      } else if (t.contains(wantTitle) || wantTitle.contains(t)) {
+        score += 2;
+      }
+      if (wantArtist.isNotEmpty && a.isNotEmpty) {
+        if (a == wantArtist) {
+          score += 4;
+        } else if (a.contains(wantArtist) || wantArtist.contains(a)) {
+          score += 2;
+        }
+      }
+      final cm = cand.durationMs ?? 0;
+      if (wantMs > 0 && cm > 0) {
+        final diff = (cm - wantMs).abs() / 1000.0;
+        if (diff <= 3) {
+          score += 3;
+        } else if (diff <= 8) {
+          score += 1;
+        } else {
+          score -= 1;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = cand;
+      }
+    }
+    final decoded = _decode(pf.code, best.id);
     if (decoded == null || decoded.isEmpty) return null;
     return decoded;
   }
@@ -139,37 +199,108 @@ class _LxTestPageState extends State<LxTestPage> {
       AppToast.show(context, '至少选一个平台');
       return;
     }
+    final hasUserScript = LxSourceManager.instance
+        .list()
+        .any((m) => m.enabled && !LxSourceManager.isBuiltinId(m.id));
+    if (!hasUserScript) {
+      AppToast.show(context, '没有启用的音源脚本（只测你导入的脚本）');
+      return;
+    }
     setState(() {
       _results.clear();
+      _labelCounts.clear();
       for (final pf in _platforms.where((p) => _sel.contains(p.code))) {
         _results[pf.code] = _PfResult(pf);
       }
     });
+    await Future.wait(_results.values.map(_testOne));
+  }
 
-    await Future.wait(
-      _results.values.map((r) async {
-        final id = await _idFor(r.pf, song);
-        if (!mounted) return;
-        if (id == null) {
-          setState(() {
-            r.testing = false;
-            r.error = '没搜到';
-          });
-          return;
-        }
-        final rows = await _mgr.testRows(
+  Future<void> _testOne(_PfResult r) async {
+    final song = PlayerService.instance.currentSong.value;
+    if (song == null) return;
+    final id = await _idFor(r.pf, song);
+    if (!mounted) return;
+    if (id == null) {
+      setState(() {
+        r.testing = false;
+        r.error = '没搜到';
+      });
+      return;
+    }
+    final durationMs = song.durationMs ?? 0;
+    String? bestQuality;
+    int bestRank = -1;
+    for (final tier in _tiers) {
+      // 只测「用户自己导入的」脚本（内置的爱酷/万象不参与），逐档问一遍。
+      List<LxTestRow> rows;
+      try {
+        rows = await LxSourceManager.instance.testRows(
           platform: r.pf.code,
           songId: id,
+          quality: tier.id,
           name: song.title,
           singer: song.artistDisplayName,
         );
-        if (!mounted) return;
-        setState(() {
-          r.testing = false;
-          r.rows = rows;
-        });
-      }),
-    );
+      } catch (_) {
+        rows = const [];
+      }
+      // 拿到地址不算数：按实际文件大小算码率，确认真的到了这一档；
+      // 一个脚本给的地址不够档就看下一个脚本的行，别急着判 ✗。
+      var ok = false;
+      var size = 0;
+      String? hitName;
+      for (final row in rows) {
+        if (!row.ok) continue;
+        final candSize = row.size;
+        var candOk = false;
+        if (durationMs <= 0) {
+          candOk = true;
+        } else if (candSize > 0) {
+          final kbps = (candSize * 8 / durationMs).round();
+          candOk = _rankOfKbps(kbps) >= tier.rank;
+        }
+        if (candOk) {
+          ok = true;
+          size = candSize;
+          hitName = row.name;
+          break;
+        }
+      }
+      if (ok && hitName != null) {
+        _labelCounts[hitName] = (_labelCounts[hitName] ?? 0) + 1;
+      }
+      if (ok && tier.rank >= bestRank) {
+        bestRank = tier.rank;
+        bestQuality = tier.id;
+      }
+      if (!mounted) return;
+      setState(() {
+        r.tierOk[tier.id] = ok;
+        if (ok && size > 0) r.tierSize[tier.id] = size;
+      });
+    }
+    if (!mounted) return;
+    setState(() {
+      r.testing = false;
+      r.bestQuality = bestQuality;
+      if (bestQuality != null) r.bestSize = r.tierSize[bestQuality] ?? 0;
+    });
+  }
+
+  String _durationText(int? ms) {
+    if (ms == null || ms <= 0) return '--:--';
+    final total = ms ~/ 1000;
+    final m = total ~/ 60;
+    final s = total % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  String _srcLabel() {
+    if (_labelCounts.isEmpty) return '';
+    final entries = _labelCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return entries.first.key;
   }
 
   @override
@@ -180,9 +311,9 @@ class _LxTestPageState extends State<LxTestPage> {
       showMiniPlayer: false,
       body: ListView(
         padding: EdgeInsets.fromLTRB(
-          14,
-          6,
-          14,
+          16,
+          10,
+          16,
           AppPageScaffold.scrollableBottomPadding(
             context,
             showMiniPlayer: false,
@@ -190,7 +321,7 @@ class _LxTestPageState extends State<LxTestPage> {
         ),
         children: [
           _platformCard(scheme),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           if (_results.isNotEmpty) _resultCard(scheme),
         ],
       ),
@@ -200,13 +331,50 @@ class _LxTestPageState extends State<LxTestPage> {
   Widget _platformCard(ColorScheme scheme) {
     final rows = <List<_Pf>>[_platforms.sublist(0, 3), _platforms.sublist(3)];
     return Container(
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            children: [
+              Text(
+                '选择测试平台',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '已选 ${_sel.length}/${_platforms.length}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           for (var i = 0; i < rows.length; i++) ...[
             if (i > 0) const SizedBox(height: 10),
             Row(
@@ -222,13 +390,30 @@ class _LxTestPageState extends State<LxTestPage> {
               ],
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            height: 46,
+            child: FilledButton.icon(
               onPressed: _running ? null : _run,
-              child: Text(
-                _results.isEmpty ? '开始测试' : (_running ? '测试中…' : '重新测试'),
+              icon: _running
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: scheme.onPrimary,
+                      ),
+                    )
+                  : const Icon(Icons.refresh_rounded, size: 20),
+              label: Text(
+                _running ? '测试中…' : '重新测试',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+              style: FilledButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ),
@@ -239,47 +424,45 @@ class _LxTestPageState extends State<LxTestPage> {
 
   Widget _tile(_Pf pf, ColorScheme scheme) {
     final on = _sel.contains(pf.code);
+    final accent = pf.accent;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => setState(() {
         if (!_sel.remove(pf.code)) _sel.add(pf.code);
+        _results.removeWhere((k, _) => !_sel.contains(k));
       }),
       child: Container(
         height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
-          color: on ? scheme.primary.withValues(alpha: 0.06) : scheme.surface,
+          color: on ? accent.withValues(alpha: 0.10) : Colors.white,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: on
-                ? scheme.primary.withValues(alpha: 0.35)
-                : scheme.outlineVariant,
+                ? accent.withValues(alpha: 0.45)
+                : scheme.outlineVariant.withValues(alpha: 0.7),
           ),
         ),
         child: Row(
           children: [
-            Icon(
-              on ? Icons.check_circle : Icons.circle_outlined,
-              size: 17,
-              color: on ? scheme.primary : scheme.outline,
-            ),
+            _checkBox(on, scheme),
             const SizedBox(width: 6),
             Image.asset(
               MusicSourceRegistry.instance.byId(pf.sourceId).assetIcon,
-              width: 15,
-              height: 15,
-              errorBuilder: (_, _, _) => const SizedBox(width: 15, height: 15),
+              width: 18,
+              height: 18,
+              errorBuilder: (_, _, _) => const SizedBox(width: 18, height: 18),
             ),
-            const SizedBox(width: 5),
+            const SizedBox(width: 6),
             Expanded(
               child: Text(
                 pf.short,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 13.5,
+                  fontWeight: on ? FontWeight.w700 : FontWeight.w500,
                   color: scheme.onSurface,
-                  fontWeight: on ? FontWeight.w600 : FontWeight.w400,
                 ),
               ),
             ),
@@ -289,30 +472,71 @@ class _LxTestPageState extends State<LxTestPage> {
     );
   }
 
-  /// 标题右侧那串状态：这一轮**用的是哪些音源（脚本）**。
-  String _summaryText() {
-    if (_running) return '测试中…';
-    final names = _scriptNames;
-    if (names.isEmpty) return '没有启用的脚本';
-    if (names.length == 1) return '测试源：${names.first}';
-    return '测试源：${names.length} 个音源';
+  Widget _checkBox(bool on, ColorScheme scheme) {
+    if (on) {
+      return Container(
+        width: 18,
+        height: 18,
+        decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
+        alignment: Alignment.center,
+        child: const Icon(Icons.check_rounded, size: 13, color: Colors.white),
+      );
+    }
+    return Container(
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: scheme.outline.withValues(alpha: 0.6),
+          width: 1.4,
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(String text, Color fg, Color bg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: fg,
+        ),
+      ),
+    );
   }
 
   Widget _resultCard(ColorScheme scheme) {
     final song = PlayerService.instance.currentSong.value;
+    final okCount = _results.values.where((r) => r.anyOk).length;
+    final src = _srcLabel();
     return Container(
-      padding: const EdgeInsets.fromLTRB(13, 12, 13, 4),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.bolt_rounded, size: 17, color: scheme.primary),
-              const SizedBox(width: 7),
+              Icon(Icons.bolt_rounded, size: 19, color: scheme.primary),
+              const SizedBox(width: 6),
               Text(
                 '测试结果',
                 style: TextStyle(
@@ -321,43 +545,49 @@ class _LxTestPageState extends State<LxTestPage> {
                   color: scheme.onSurface,
                 ),
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  _summaryText(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.primary,
-                  ),
-                ),
-              ),
               const Spacer(),
               InkWell(
                 borderRadius: BorderRadius.circular(20),
                 onTap: () => setState(_results.clear),
                 child: Padding(
-                  padding: const EdgeInsets.all(3),
+                  padding: const EdgeInsets.all(4),
                   child: Icon(
                     Icons.close_rounded,
-                    size: 18,
+                    size: 20,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _pill(
+                _running
+                    ? '测试中…'
+                    : (src.isEmpty ? '测试源：无' : '测试源：$src'),
+                scheme.primary,
+                scheme.primary.withValues(alpha: 0.10),
+              ),
+              _pill(
+                _running ? '检测中…' : '检测完成 · $okCount 平台成功',
+                const Color(0xFF128C58),
+                const Color(0xFFE8F7F0),
+              ),
+            ],
+          ),
           if (song != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(9),
-                  child: ArtworkWidget(song: song, size: 44, borderRadius: 9),
+                  borderRadius: BorderRadius.circular(10),
+                  child: ArtworkWidget(song: song, size: 56, borderRadius: 10),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,7 +598,7 @@ class _LxTestPageState extends State<LxTestPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: scheme.onSurface,
                         ),
@@ -378,6 +608,14 @@ class _LxTestPageState extends State<LxTestPage> {
                         song.artistDisplayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '时长 ${_durationText(song.durationMs)}',
                         style: TextStyle(
                           fontSize: 12,
                           color: scheme.onSurfaceVariant,
@@ -389,36 +627,18 @@ class _LxTestPageState extends State<LxTestPage> {
               ],
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           _table(scheme),
         ],
       ),
     );
   }
 
-  /// 结果表：
-  /// - 1 个脚本 → 平台 / 脚本 / 格式 / 大小 / 延迟 / 状态
-  /// - ≥2 个脚本 → 平台 / 每个脚本一列 / 大小 / 格式
-  ///
-  /// 用 Row + Expanded 而不是 Table：横线挂在整行容器上，一定是通的一条。
   Widget _table(ColorScheme scheme) {
-    final names = _scriptNames;
-    if (names.isEmpty) {
-      final first = _results.values.first;
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Text(
-          _running ? '测试中…' : (first.error ?? '没有启用的脚本'),
-          style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-        ),
-      );
-    }
-    final single = names.length == 1;
-
     Widget head(
       String s, {
       int flex = 1,
-      Alignment align = Alignment.centerLeft,
+      Alignment align = Alignment.center,
     }) {
       return Expanded(
         flex: flex,
@@ -428,7 +648,11 @@ class _LxTestPageState extends State<LxTestPage> {
             s,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: scheme.onSurfaceVariant,
+            ),
           ),
         ),
       );
@@ -436,98 +660,51 @@ class _LxTestPageState extends State<LxTestPage> {
 
     return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.only(bottom: 7),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.55),
-              ),
-            ),
-          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
           child: Row(
             children: [
-              head('平台', flex: 13),
-              for (final n in names) head(n, flex: 9, align: Alignment.center),
-              if (single)
-                head('大小', flex: 10, align: Alignment.centerLeft),
-              head(
-                '格式',
-                flex: 10,
-                align: single ? Alignment.centerLeft : Alignment.centerRight,
-              ),
-              if (single) head('延迟', flex: 10),
-              if (single) head('状态', flex: 12),
+              head('平台', flex: 15, align: Alignment.centerLeft),
+              for (final t in _tiers) head(t.label, flex: 13),
             ],
           ),
         ),
-        for (final r in _results.values) _row(r, names, single, scheme),
+        for (final r in _results.values) _row(r, scheme),
       ],
     );
   }
 
-  Widget _row(
-    _PfResult r,
-    List<String> names,
-    bool single,
-    ColorScheme scheme,
-  ) {
-    final best = r.best;
-    final fmt = (best?.format ?? '').toUpperCase();
-    final size = best?.size ?? 0;
-    final ms = best?.ms;
-
-    Widget cellText(
-      String s, {
-      int flex = 1,
-      TextAlign align = TextAlign.left,
-      Color? color,
-    }) {
-      return Expanded(
-        flex: flex,
-        child: Text(
-          s,
-          textAlign: align,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: color ?? scheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
-
+  Widget _row(_PfResult r, ColorScheme scheme) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.55),
+            color: scheme.outlineVariant.withValues(alpha: 0.45),
           ),
         ),
       ),
       child: Row(
         children: [
           Expanded(
-            flex: 13,
+            flex: 15,
             child: Row(
               children: [
                 Image.asset(
                   MusicSourceRegistry.instance.byId(r.pf.sourceId).assetIcon,
-                  width: 17,
-                  height: 17,
+                  width: 18,
+                  height: 18,
                   errorBuilder: (_, _, _) =>
-                      const SizedBox(width: 17, height: 17),
+                      const SizedBox(width: 18, height: 18),
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     r.pf.short,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: scheme.onSurface,
                     ),
@@ -536,85 +713,28 @@ class _LxTestPageState extends State<LxTestPage> {
               ],
             ),
           ),
-          for (final n in names)
+          for (final t in _tiers)
             Expanded(
-              flex: 9,
+              flex: 13,
               child: Align(
                 alignment: Alignment.center,
-                child: r.testing
+                child: r.error != null
                     ? Text(
-                        '…',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      )
-                    : _mark(r.rows.any((x) => x.name == n && x.ok)),
-              ),
-            ),
-          if (single)
-            cellText(
-              (!r.testing && size > 0)
-                  ? '${(size / 1024 / 1024).toStringAsFixed(1)} MB'
-                  : '—',
-              flex: 10,
-            ),
-          if (single)
-            cellText((!r.testing && fmt.isNotEmpty) ? fmt : '—', flex: 10)
-          else
-            Expanded(
-              flex: 10,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: (!r.testing && fmt.isNotEmpty)
-                    ? _fmtChip(fmt)
-                    : Text(
                         '—',
                         style: TextStyle(
                           fontSize: 12,
                           color: scheme.onSurfaceVariant,
                         ),
-                      ),
-              ),
-            ),
-          if (single)
-            cellText((!r.testing && ms != null) ? '$ms ms' : '—', flex: 10),
-          if (single)
-            Expanded(
-              flex: 12,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: r.testing
-                    ? Text(
-                        '…',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
                       )
-                    : Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: r.ok
-                              ? const Color(0xFFE8F7F0)
-                              : const Color(0xFFFDECEC),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          r.ok ? '✓ 已获取' : '无地址',
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: r.ok
-                                ? const Color(0xFF128C58)
-                                : const Color(0xFFC0392B),
-                          ),
-                        ),
-                      ),
+                    : (r.tierOk.containsKey(t.id)
+                        ? _cell(r, t, scheme)
+                        : Text(
+                            '…',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          )),
               ),
             ),
         ],
@@ -622,55 +742,39 @@ class _LxTestPageState extends State<LxTestPage> {
     );
   }
 
-  /// 圆形勾/叉：绿底白勾、红底白叉，和图里一致。
-  Widget _mark(bool hit) {
-    return Container(
-      width: 20,
-      height: 20,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: hit ? const Color(0xFFCFEEDD) : const Color(0xFFFADADA),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        hit ? '✓' : '✕',
-        style: TextStyle(
-          fontSize: 11,
-          height: 1,
-          fontWeight: FontWeight.w700,
-          color: hit ? const Color(0xFF128C58) : const Color(0xFFC0392B),
-        ),
-      ),
+  /// 档位格子：上面 ✓/✕，验证通过的下面写上实际拿到的大小。
+  Widget _cell(_PfResult r, _Tier tier, ColorScheme scheme) {
+    final ok = r.tierOk[tier.id] == true;
+    final size = r.tierSize[tier.id] ?? 0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _mark(ok),
+        if (ok && size > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              '${(size / 1048576).toStringAsFixed(1)}MB',
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 9,
+                height: 1,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
     );
   }
 
-  /// 格式小胶囊：FLAC 蓝、MP3 橙、其它灰。
-  Widget _fmtChip(String fmt) {
-    final Color bg;
-    final Color fg;
-    switch (fmt) {
-      case 'MP3':
-        bg = const Color(0xFFFCEEDD);
-        fg = const Color(0xFFB4691C);
-        break;
-      case 'FLAC':
-        bg = const Color(0xFFE8F0FE);
-        fg = const Color(0xFF2F6BD8);
-        break;
-      default:
-        bg = const Color(0xFFF1F2F4);
-        fg = const Color(0xFF667085);
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        fmt,
-        maxLines: 1,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
+  Widget _mark(bool ok) {
+    return Text(
+      ok ? '✓' : '✕',
+      style: TextStyle(
+        fontSize: 14,
+        height: 1.1,
+        fontWeight: FontWeight.w700,
+        color: ok ? const Color(0xFF22A06B) : const Color(0xFFE5484D),
       ),
     );
   }

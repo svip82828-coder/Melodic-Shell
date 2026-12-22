@@ -35,6 +35,10 @@ class QQPlaybackService {
 
   final Map<String, _ResolvedUrl> _cache = {};
 
+  /// 缓存代次：clear()/invalidate() 时递增，旧的 in-flight 结果回来发现代次
+  /// 变了就不再写缓存（否则切音质瞬间还没回来的旧档位取址会把缓存覆盖回旧地址）。
+  int _generation = 0;
+
   /// 正在解析中的 mid → 同一个 Future。
   ///
   /// 缓存只在**拿到结果之后**才挡得住重复请求。真机日志里首页缓存命中后又
@@ -100,9 +104,14 @@ class QQPlaybackService {
   }
 
   /// 缓存 key 带上音质：先播过（默认档）再按别的档下载，不能拿到缓存里的那条。
+  /// quality 传 null 时按当前生效档位拼 key，这样切档位后不会撞到旧档位的
+  /// in-flight 请求（切母带时拿到无损地址的原因）。
   static String _qualityKey(String id, String? quality) {
-    final q = (quality ?? '').trim().toLowerCase();
-    return q.isEmpty ? id : '$id|$q';
+    final raw = (quality ?? '').trim().toLowerCase();
+    final q = raw.isEmpty
+        ? UnblockSourceService.instance.effectiveQuality.trim().toLowerCase()
+        : raw;
+    return '$id|$q';
   }
 
   /// 选了 320k / 无损 / Hi-Res 时为 true。
@@ -113,6 +122,9 @@ class QQPlaybackService {
         q == 'flac' ||
         q == 'flac24bit' ||
         q == 'hires' ||
+        q == 'master' ||
+        q == 'atmos' ||
+        q == 'atmos_plus' ||
         q == 'lossless';
   }
 
@@ -134,7 +146,9 @@ class QQPlaybackService {
       cacheKey: key,
     );
     _inFlight[key] = future;
-    return future.whenComplete(() => _inFlight.remove(key));
+    return future.whenComplete(() {
+      if (identical(_inFlight[key], future)) _inFlight.remove(key);
+    });
   }
 
   Future<String?> _resolveStreamUrl(
@@ -144,6 +158,10 @@ class QQPlaybackService {
     required String cacheKey,
   }) async {
     try {
+      final gen = _generation;
+      final q = (quality == null || quality.trim().isEmpty)
+          ? UnblockSourceService.instance.effectiveQuality
+          : quality.trim();
       final hint = _matchHints[mid];
       final (url, label) = await UnblockSourceService.instance.resolveLabeled(
         platform: 'tx',
@@ -152,15 +170,15 @@ class QQPlaybackService {
         durationMs: hint?.$2 ?? 0,
         name: _nameHints[mid]?.$1,
         singer: _nameHints[mid]?.$2,
-        // 官方固定 M500（128k）。选了 320k/无损时别让官方 128k 抢答，
+        // 官方固定 M500（128k）。选了 320k/无损/母带时别让官方 128k 抢答，
         // 让解灰链（脚本 / CIT …）按档位去取。
-        ownFetch: _wantsHighQuality(quality)
+        ownFetch: _wantsHighQuality(q)
             ? null
             : () => _verifiedOfficialUrl(mid, mediaMid),
-        quality: quality,
+        quality: q,
       );
       if (url == null) {
-        _unresolvable.add(cacheKey);
+        if (gen == _generation) _unresolvable.add(cacheKey);
         return null;
       }
       final sourceLabel = label == '第三方'
@@ -174,7 +192,9 @@ class QQPlaybackService {
       final secure = url.startsWith('http://')
           ? url.replaceFirst('http://', 'https://')
           : url;
-      _cache[cacheKey] = _ResolvedUrl(secure, DateTime.now());
+      if (gen == _generation) {
+        _cache[cacheKey] = _ResolvedUrl(secure, DateTime.now());
+      }
       return secure;
     } on QQApiException catch (e) {
       debugPrint('[QQ] 取播放地址失败 $mid：${e.message}');
@@ -205,8 +225,9 @@ class QQPlaybackService {
         song.durationMs ?? 0,
       );
       _nameHints[mid] ??= (song.title, song.artistDisplayName);
-      if (_cache[mid]?.isExpired == false) continue;
-      if (_unresolvable.contains(mid)) continue;
+      final key = _qualityKey(mid, null);
+      if (_cache[key]?.isExpired == false) continue;
+      if (_unresolvable.contains(key)) continue;
       pending.add(song);
     }
 
@@ -234,7 +255,7 @@ class QQPlaybackService {
         playable.add(song);
         continue;
       }
-      if (_unresolvable.contains(mid)) {
+      if (_unresolvable.contains(_qualityKey(mid, null))) {
         dropped++;
         continue;
       }
@@ -244,12 +265,20 @@ class QQPlaybackService {
     return playable;
   }
 
-  void invalidate(String mid) => _cache.remove(mid);
+  void invalidate(String mid) {
+    final prefix = '$mid|';
+    _generation++;
+    _cache.removeWhere((k, _) => k.startsWith(prefix));
+    _unresolvable.removeWhere((k) => k.startsWith(prefix));
+    _inFlight.removeWhere((k, _) => k.startsWith(prefix));
+  }
 
   void clear() {
+    _generation++;
     _cache.clear();
     // 负缓存也要清：刚配好音源密钥时这些歌值得再试一次。
     _unresolvable.clear();
+    _inFlight.clear();
   }
 
   /// 播放时要带的请求头。QQ 的 CDN 会校验 Referer。

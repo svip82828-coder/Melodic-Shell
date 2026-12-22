@@ -19,6 +19,7 @@ import '../../app/services/feiniu/playlist_service.dart';
 import '../../app/services/feiniu/track_service.dart';
 import '../../app/services/song_match/backend_match_client.dart';
 import '../../app/services/player_service.dart';
+import '../../app/state/player_state.dart';
 import '../../app/services/song_actions_service.dart';
 import '../../app/state/song_source.dart';
 import '../../app/state/settings_layout_state.dart';
@@ -974,7 +975,6 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
   late final _songs = createSignal<List<SongEntity>>([]);
   late final _originalSongs = createSignal<List<SongEntity>>([]);
   late final _showCovers = createSignal(true);
-  late final _isSequentialPlay = createSignal(false);
   late final _multiSelect = createSignal(false);
   late final _selectedIds = createSignal<Set<String>>({});
   late final _sortKey = createSignal('default');
@@ -1188,8 +1188,12 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
   }
 
   void _togglePlayMode() {
-    _isSequentialPlay.value = !_isSequentialPlay.value;
-    AppToast.show(context, _isSequentialPlay.value ? '已切换为顺序播放' : '已切换为随机播放');
+    final player = PlayerService.instance;
+    final toShuffle = player.playbackMode.value != PlaybackMode.shuffle;
+    unawaited(
+      player.setPlaybackMode(toShuffle ? PlaybackMode.shuffle : PlaybackMode.loop),
+    );
+    AppToast.show(context, toShuffle ? '已切换为随机播放' : '已切换为顺序播放');
   }
 
   Future<void> _removeSong(SongEntity song) async {
@@ -1278,17 +1282,15 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
                         selectedCount: selectedCount,
                         totalCount: totalCount,
                         playbackCount: playbackTotal,
-                        isSequentialPlay: _isSequentialPlay.value,
+                        isSequentialPlay:
+                            player.playbackModeSignal.value !=
+                            PlaybackMode.shuffle,
                         onToggleSelectAll: _toggleSelectAll,
                         onPlay: () async {
                           if (_songs.value.isEmpty) return;
-                          // 按队列上限拉满整个歌单再播放（顺序或随机）
+                          // 按队列上限拉满整个歌单再播放；随机/顺序由全局播放模式决定
                           final full = await _fetchFilledSongs();
-                          final queue = List<SongEntity>.from(full);
-                          if (!_isSequentialPlay.value) {
-                            queue.shuffle();
-                          }
-                          await player.playQueue(queue, 0);
+                          await player.playQueue(List<SongEntity>.from(full), 0);
                         },
                         onConfigurePlay: () {},
                         onTogglePlayMode: _togglePlayMode,

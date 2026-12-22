@@ -36,20 +36,63 @@ class NetEasePlaybackService {
   /// 避免长队列播到后面时地址已过期。
   static const Duration urlTtl = Duration(minutes: 20);
 
-  final Map<int, _ResolvedUrl> _cache = {};
-  final Map<int, Future<String?>> _inflight = {};
+  final Map<String, _ResolvedUrl> _cache = {};
+
+  /// 缓存代次：clear()/invalidate() 时递增，旧的 in-flight 结果回来发现代次
+  /// 变了就不再写缓存（否则切音质瞬间还没回来的旧档位取址会把缓存覆盖回旧地址）。
+  int _generation = 0;
+  final Map<String, Future<String?>> _inflight = {};
 
   /// 确认取不到地址的歌（下架 / 无版权，且音源也没有）。
   ///
   /// 没有这份记录，每次起播都会把这些歌重新走一遍完整流程：eapi → weapi
   /// 兜底 → 降级 standard → 逐个问音源。实测 5 首这样的歌就要 4.4 秒，
   /// 表现为「点收藏要等五秒才出声，切下一首还是等五秒」。
-  final ExpiringSet<int> _unresolvable = ExpiringSet(
+  final ExpiringSet<String> _unresolvable = ExpiringSet(
     const Duration(minutes: 10),
   );
 
   /// 当前音质档位。免费账号拿不到 lossless 会自动降级。
   String level = 'exhigh';
+
+  static bool _wantsHighQuality(String? quality) {
+    final q = (quality ?? '').trim().toLowerCase();
+    return q == '320k' ||
+        q == 'exhigh' ||
+        q == 'flac' ||
+        q == 'flac24bit' ||
+        q == 'hires' ||
+        q == 'master' ||
+        q == 'lossless';
+  }
+
+  static String _levelForQuality(String quality) {
+    switch (quality) {
+      case '128k':
+        return 'standard';
+      case '320k':
+        return 'exhigh';
+      case 'flac':
+        return 'lossless';
+      case 'flac24bit':
+      case 'hires':
+      case 'master':
+        return 'hires';
+      default:
+        return 'exhigh';
+    }
+  }
+
+  /// 缓存 key：歌曲 id + 实际档位。档位不同不能共用缓存——否则下载别的档位 /
+  /// 弹层探各档大小时，会拿到正在播的那条地址。这里用原始档位名（不用 level），
+  /// 否则 flac24bit 和 master 都会被映射到 hires，两档共享一条缓存。
+  static String _key(int id, String? quality) {
+    final raw = (quality ?? '').trim().toLowerCase();
+    final q = raw.isEmpty
+        ? UnblockSourceService.instance.effectiveQuality.trim().toLowerCase()
+        : raw;
+    return '$id|$q';
+  }
 
   /// id → 歌名，给播放日志用（批量预取里有，单首解析时回填）。
   final Map<int, String> _titleHints = {};
@@ -58,45 +101,62 @@ class NetEasePlaybackService {
   ///
   /// 返回 null 表示拿不到地址——灰色歌曲、无版权、或未登录的 VIP 曲目。
   /// 调用方应把这首跳过而不是反复重试。
-  Future<String?> resolveStreamUrl(int neteaseId, {bool force = false}) async {
+  Future<String?> resolveStreamUrl(
+    int neteaseId, {
+    bool force = false,
+    String? quality,
+  }) async {
+    final key = _key(neteaseId, quality);
     if (!force) {
-      final cached = _cache[neteaseId];
+      final cached = _cache[key];
       if (cached != null && !cached.isExpired) return cached.url;
     }
 
     // 同一首歌并发请求合并，避免切歌抖动时打出多个请求。
-    final inflight = _inflight[neteaseId];
+    final inflight = _inflight[key];
     if (inflight != null) return inflight;
 
-    final future = _fetch(neteaseId);
-    _inflight[neteaseId] = future;
+    final future = _fetch(neteaseId, quality);
+    _inflight[key] = future;
     try {
       return await future;
     } finally {
-      _inflight.remove(neteaseId);
+      if (identical(_inflight[key], future)) {
+        _inflight.remove(key);
+      }
     }
   }
 
-  Future<String?> _fetch(int neteaseId) async {
+  Future<String?> _fetch(int neteaseId, String? quality) async {
+    final key = _key(neteaseId, quality);
     // 已确认取不到的，直接返回，不再走一整套请求。
-    if (_unresolvable.contains(neteaseId)) return null;
+    if (_unresolvable.contains(key)) return null;
+    final q = (quality == null || quality.trim().isEmpty)
+        ? UnblockSourceService.instance.effectiveQuality
+        : quality.trim();
+    final lvl = _levelForQuality(q);
+    final gen = _generation;
     try {
       final resultFuture = NetEaseApiClient.instance.songUrls([
         neteaseId,
-      ], level: level);
+      ], level: lvl);
       // 官方和海棠/GD 同属自家，一起先跑 1.2 秒；再不行才换别的平台。
       final unblocked = await UnblockSourceService.instance.resolve(
         platform: 'wy',
         songId: '$neteaseId',
         keyword: _titleHints[neteaseId],
         name: _titleHints[neteaseId],
-        ownFetch: () async {
-          final info = (await resultFuture)[neteaseId];
-          if (info == null || info.freeTrial) return null;
-          final raw = info.url;
-          if (raw == null || raw.isEmpty) return null;
-          return raw;
-        },
+        // 选 320k/无损/母带时别让官方 320k 抢答，交给解灰链按档位取。
+        ownFetch: _wantsHighQuality(q)
+            ? null
+            : () async {
+                final info = (await resultFuture)[neteaseId];
+                if (info == null || info.freeTrial) return null;
+                final raw = info.url;
+                if (raw == null || raw.isEmpty) return null;
+                return raw;
+              },
+        quality: q,
       );
       final info = (await resultFuture)[neteaseId];
       var url = unblocked;
@@ -108,7 +168,7 @@ class NetEasePlaybackService {
           UnblockSourceService.instance.lastSourceLabel != '官方';
 
       if (url == null) {
-        _unresolvable.add(neteaseId);
+        if (gen == _generation) _unresolvable.add(key);
         debugPrint('[网易云] $neteaseId 无可用播放地址（灰色/无版权/需要会员）');
         return null;
       }
@@ -127,7 +187,9 @@ class NetEasePlaybackService {
       final secure = url.startsWith('http://')
           ? url.replaceFirst('http://', 'https://')
           : url;
-      _cache[neteaseId] = _ResolvedUrl(secure, DateTime.now());
+      if (gen == _generation) {
+        _cache[key] = _ResolvedUrl(secure, DateTime.now());
+      }
       return secure;
     } on NetEaseApiException catch (e) {
       debugPrint('[网易云] 取播放地址失败 $neteaseId：${e.message}');
@@ -152,26 +214,30 @@ class NetEasePlaybackService {
       : _prepareQueue(songs);
 
   Future<List<SongEntity>> _prepareQueue(List<SongEntity> songs) async {
+    final gen = _generation;
     final ids = <int>[];
     for (final song in songs) {
       final id = song.neteaseId;
       if (id == null) continue;
       _titleHints[id] = song.title;
       // 已缓存地址的、以及已确认取不到的，都不用再问。
-      if (_cache[id]?.isExpired == false) continue;
-      if (_unresolvable.contains(id)) continue;
+      if (_cache[_key(id, null)]?.isExpired == false) continue;
+      if (_unresolvable.contains(_key(id, null))) continue;
       ids.add(id);
     }
     if (ids.isEmpty) {
       // 全部有结论了，直接按结论过滤，一个网络请求都不发。
       return songs
-          .where((s) => !_unresolvable.contains(s.neteaseId ?? -1))
+          .where((s) => !_unresolvable.contains(_key(s.neteaseId ?? -1, null)))
           .toList();
     }
 
     Map<int, NetEaseSongUrl> result;
     try {
-      result = await NetEaseApiClient.instance.songUrls(ids, level: level);
+      result = await NetEaseApiClient.instance.songUrls(
+        ids,
+        level: _levelForQuality(UnblockSourceService.instance.effectiveQuality),
+      );
       // 曾经在这里加过「全空就降级 standard 重试」。实测无用：eapi 本身
       // 工作正常（48/54 有地址），取不到的那几首是真下架，换音质也一样是空。
       // 留着只会让每次起播多打一轮请求，去掉。
@@ -208,12 +274,12 @@ class NetEasePlaybackService {
         playable.add(song);
         continue;
       }
-      final cached = _cache[id];
+      final cached = _cache[_key(id, null)];
       if (cached != null && !cached.isExpired) {
         playable.add(song);
         continue;
       }
-      if (_unresolvable.contains(id)) {
+      if (_unresolvable.contains(_key(id, null))) {
         dropped++;
         continue;
       }
@@ -222,14 +288,16 @@ class NetEasePlaybackService {
           : (result[id]?.url ?? unblocked[id]);
       if (url == null) {
         // 官方和音源都没有 → 记下来，之后不再为它发请求。
-        _unresolvable.add(id);
+        if (gen == _generation) _unresolvable.add(_key(id, null));
         dropped++;
         continue;
       }
       final secure = url.startsWith('http://')
           ? url.replaceFirst('http://', 'https://')
           : url;
-      _cache[id] = _ResolvedUrl(secure, DateTime.now());
+      if (gen == _generation) {
+        _cache[_key(id, null)] = _ResolvedUrl(secure, DateTime.now());
+      }
       // 播放日志：队列预取这条路（批量）不经过 _fetch，得在这儿补一条。
       final fromOfficial =
           result[id]?.freeTrial != true && result[id]?.url != null;
@@ -278,6 +346,7 @@ class NetEasePlaybackService {
             name: byId[id]?.title,
             singer: byId[id]?.artistDisplayName,
             noCopyright: noCopyright.contains(id),
+            quality: UnblockSourceService.instance.effectiveQuality,
           ),
       ]);
       for (var i = 0; i < batch.length; i++) {
@@ -297,12 +366,20 @@ class NetEasePlaybackService {
   }
 
   /// 丢弃某首歌的地址缓存（播放失败后重取用）。
-  void invalidate(int neteaseId) => _cache.remove(neteaseId);
+  void invalidate(int neteaseId) {
+    final prefix = '$neteaseId|';
+    _generation++;
+    _cache.removeWhere((k, _) => k.startsWith(prefix));
+    _unresolvable.removeWhere((k) => k.startsWith(prefix));
+    _inflight.removeWhere((k, _) => k.startsWith(prefix));
+  }
 
   void clear() {
+    _generation++;
     _cache.clear();
     // 负缓存也要清：换了账号、或者刚配好音源密钥，这些歌值得再试一次。
     _unresolvable.clear();
+    _inflight.clear();
   }
 
   /// 播放网易云歌曲时要带的请求头。

@@ -322,17 +322,17 @@ class UnblockSourceService {
 /// 播放音质档位。空壳同样给播放页底部那个音质按钮用；这里只有档位定义，
 /// 不含任何内置密钥/内置音源。
 class PlaybackQualityOption {
-  const PlaybackQualityOption(this.id, this.label, this.short);
+  const PlaybackQualityOption(this.id, this.label);
 
   final String id;
   final String label;
-  final String short;
 
   static const List<PlaybackQualityOption> all = [
-    PlaybackQualityOption('128k', '标准 128k', '标准'),
-    PlaybackQualityOption('320k', '高 320k', '高'),
-    PlaybackQualityOption('flac', '无损 FLAC', '无损'),
-    PlaybackQualityOption('flac24bit', 'Hi-Res 24bit', 'Hi-Res'),
+    PlaybackQualityOption('master', '母带 Master'),
+    PlaybackQualityOption('flac24bit', 'Hi-Res 24bit'),
+    PlaybackQualityOption('flac', '无损 FLAC'),
+    PlaybackQualityOption('320k', '高品 320k'),
+    PlaybackQualityOption('128k', '标准 128k'),
   ];
 
   static PlaybackQualityOption of(String id) {
@@ -340,6 +340,9 @@ class PlaybackQualityOption {
     for (final o in all) {
       if (o.id == key) return o;
     }
-    return all[1];
+    return all.firstWhere(
+      (o) => o.id == 'flac',
+      orElse: () => all.last,
+    );
   }
 }

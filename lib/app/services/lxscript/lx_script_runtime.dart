@@ -127,6 +127,7 @@ class LxScriptRuntime {
     required String quality,
     Duration? timeout,
     bool priority = true,
+    bool lowPriority = false,
   }) => _LxEngine.instance.getUrlTimed(
     _scriptId,
     source: source,
@@ -134,6 +135,7 @@ class LxScriptRuntime {
     quality: quality,
     timeout: timeout,
     priority: priority,
+    lowPriority: lowPriority,
   );
 
   /// 竞速用：不进全局串行队列，立即发起取址（多个脚本同时开跑，谁先回用谁）。
@@ -196,6 +198,8 @@ class _LxEngine {
   /// 引擎仍然一次只跑一个取址。
   final Queue<_LxTask> _foreground = Queue<_LxTask>();
   final Queue<_LxTask> _backgroundTasks = Queue<_LxTask>();
+  /// 测试用最低优先级队列：排在播放/预取之后，前台任务来了也不会被丢弃。
+  final Queue<_LxTask> _lowTasks = Queue<_LxTask>();
   bool _draining = false;
 
   /// 点播进来时，还排着的预取直接丢掉。正在跑的那一首停不下来，但不会再往后排。
@@ -287,6 +291,7 @@ class _LxEngine {
     required String quality,
     Duration? timeout,
     bool priority = true,
+    bool lowPriority = false,
   }) {
     final task = _LxTask(
       () => _getUrlLocked(
@@ -297,7 +302,9 @@ class _LxEngine {
         timeout: timeout,
       ),
     );
-    if (priority) {
+    if (lowPriority) {
+      _lowTasks.add(task);
+    } else if (priority) {
       _dropBackground();
       _foreground.add(task);
     } else {
@@ -330,15 +337,23 @@ class _LxEngine {
     if (_draining) return;
     _draining = true;
     try {
-      while (_foreground.isNotEmpty || _backgroundTasks.isNotEmpty) {
+      while (_foreground.isNotEmpty ||
+          _backgroundTasks.isNotEmpty ||
+          _lowTasks.isNotEmpty) {
         if (_foreground.isEmpty) {
           // 前台一首歌会依次问多个脚本，两次之间留一点空，别让后台任务插进来
           await Future<void>.delayed(const Duration(milliseconds: 80));
-          if (_foreground.isEmpty && _backgroundTasks.isEmpty) break;
+          if (_foreground.isEmpty &&
+              _backgroundTasks.isEmpty &&
+              _lowTasks.isEmpty) {
+            break;
+          }
         }
         final task = _foreground.isNotEmpty
             ? _foreground.removeFirst()
-            : _backgroundTasks.removeFirst();
+            : (_backgroundTasks.isNotEmpty
+                  ? _backgroundTasks.removeFirst()
+                  : _lowTasks.removeFirst());
         _lastTimedOut = false;
         _lastError = null;
         try {

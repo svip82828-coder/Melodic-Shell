@@ -107,34 +107,28 @@ class DownloadService {
 
   double? progressOf(String songId) => progress.value[songId];
 
-  /// 某个源下载时可选的音质档位：全平台统一三档
-  /// 标准(128k) / 极高(320k) / 无损(Flac)。（网易 id 走官方 level 名字，
-  /// 其余四源走解灰链音质名；label 是展示文案。）
-  ///
-  /// 飞牛是原始文件，保持「原始音质」一档。
+  /// 某个源下载时可选的音质档位。在线源统一给五档（和播放页音质一致）：
+  /// 母带 / Hi-Res / 无损 / 320k / 128k；飞牛是原始文件，保持「原始音质」一档。
   List<DownloadQualityOption> qualityOptionsFor(SongSource source) {
     switch (source) {
-      case SongSource.netease:
-        return const [
-          DownloadQualityOption('standard', '标准(128k)'),
-          DownloadQualityOption('exhigh', '极高(320k)'),
-          DownloadQualityOption('lossless', '无损(Flac)'),
-        ];
       case SongSource.feiniu:
         return const [DownloadQualityOption('original', '原始音质')];
+      case SongSource.netease:
       case SongSource.kugou:
       case SongSource.qq:
       case SongSource.kuwo:
       case SongSource.migu:
         return const [
-          DownloadQualityOption('128k', '标准(128k)'),
-          DownloadQualityOption('320k', '极高(320k)'),
-          DownloadQualityOption('flac', '无损(Flac)'),
+          DownloadQualityOption('master', '母带 Master'),
+          DownloadQualityOption('flac24bit', 'Hi-Res 24bit'),
+          DownloadQualityOption('flac', '无损 FLAC'),
+          DownloadQualityOption('320k', '高品 320k'),
+          DownloadQualityOption('128k', '标准 128k'),
         ];
     }
   }
 
-  /// 下载选项 id → 解灰链音质名（LX 脚本 / 爱酷 / 聆澜 用这一套）。
+  /// 下载选项 id → 解灰链音质名（LX 脚本 / CIT / 爱酷 / 聆澜 / 海棠 用这一套）。
   static String _unblockQuality(String downloadQualityId) {
     switch (downloadQualityId.trim().toLowerCase()) {
       case 'standard':
@@ -149,8 +143,28 @@ class DownloadService {
       case 'hires':
       case 'flac24bit':
         return 'flac24bit';
+      case 'master':
+        return 'master';
     }
     return 'flac';
+  }
+
+  /// 下载档位 → 网易云官方 level 名。
+  static String _neteaseLevel(String qualityId) {
+    switch (qualityId.trim().toLowerCase()) {
+      case '128k':
+        return 'standard';
+      case '320k':
+        return 'exhigh';
+      case 'flac':
+        return 'lossless';
+      case 'flac24bit':
+      case 'hires':
+      case 'master':
+        return 'hires';
+      default:
+        return 'exhigh';
+    }
   }
 
   /// 下载暂存目录。
@@ -426,7 +440,7 @@ class DownloadService {
         // 先按选中的档位走官方；官方给不出/只给试听片段 → 第三方音源兜底。
         final official = await NetEaseApiClient.instance.songUrls([
           neteaseId,
-        ], level: qualityId);
+        ], level: _neteaseLevel(qualityId));
         final info = official[neteaseId];
         final url = info?.url;
         if (url != null && !(info?.freeTrial ?? false)) {

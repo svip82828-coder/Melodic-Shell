@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -1787,46 +1788,107 @@ class _QualityButton extends StatelessWidget {
       tooltip: '音质',
       // HQ 标自己画：系统图标的线宽改不了，用户嫌框粗、字也偏小。
       icon: _HqBadge(color: color),
-      onPressed: () => _showQualitySheet(context, player),
+      onPressed: () => _showQualitySheet(context),
     );
   }
 }
 
-Future<void> _showQualitySheet(
-  BuildContext context,
-  PlayerService player,
-) async {
+Future<void> _showQualitySheet(BuildContext context) async {
   final current = UnblockSourceService.instance.config.value.quality;
   final picked = await showModalBottomSheet<String>(
     context: context,
+    backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final scheme = Theme.of(sheetContext).colorScheme;
-      return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-              child: Text(
-                '音质',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
+      return Container(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(20),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 10),
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.outlineVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            for (final option in PlaybackQualityOption.all)
-              ListTile(
-                title: Text(option.label),
-                trailing: option.id == current
-                    ? Icon(Icons.check_rounded, color: scheme.primary)
-                    : null,
-                onTap: () => Navigator.of(sheetContext).pop(option.id),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                child: Text(
+                  '播放音质',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
               ),
-            const SizedBox(height: 8),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                child: Text(
+                  '切换后下一曲生效',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              for (final option in PlaybackQualityOption.all)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Material(
+                    color: option.id == current
+                        ? scheme.secondaryContainer
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => Navigator.of(sheetContext).pop(option.id),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                option.label,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: option.id == current
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: option.id == current
+                                      ? scheme.primary
+                                      : scheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+            ],
+          ),
         ),
       );
     },
@@ -1834,8 +1896,6 @@ Future<void> _showQualitySheet(
   if (picked == null || picked == current) return;
   final label = PlaybackQualityOption.of(picked).label;
   await UnblockSourceService.instance.setQuality(picked);
-  // 不当场重载当前这首（重载要重新取址 + 等 seek，听感上就是卡一下）。
-  // 音质从下一首开始生效。
   AppToast.showGlobal('已切到 $label，下一曲生效');
 }
 

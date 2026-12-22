@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 
 import '../feiniu/transcode_service.dart';
@@ -58,6 +60,13 @@ EngineKind routeForFormat(String? format, {String? codec}) {
 /// `resolvedCodecFor`（会话内缓存），对列表接口已带 `audioSpec.format` /
 /// `audioSpec.codec` 的曲目零网络开销。
 Future<EngineKind> routeForSong(SongEntity song) async {
+  // 本机导入的本地音频：格式直接取扩展名，不去问飞牛 /track/metadata。
+  final localPath = (song.uri ?? '').trim();
+  if (localPath.isNotEmpty &&
+      !localPath.startsWith('http') &&
+      File(localPath).existsSync()) {
+    return routeForFormat(song.format);
+  }
   // 公网源（网易 / QQ / 酷狗 / 酷我 / 咪咕）的 format、codec 恒为空，
   // resolvedFormatFor 拿不到就走 `_resolveSpec` → 请求**飞牛的**
   // `/track/metadata`。NAS 没登录 / 连不上时这一下要等好几秒超时，而结果
